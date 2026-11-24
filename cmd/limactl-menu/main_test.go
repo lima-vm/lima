@@ -6,6 +6,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -96,4 +97,14 @@ func TestGenDocContentModeCLI(t *testing.T) {
 	assert.Assert(t, strings.Contains(string(b), "limactl menu"), string(b))
 	_, err = os.Stat(filepath.Join(dir, "limactl_menu_generate-doc.md"))
 	assert.Assert(t, os.IsNotExist(err), "hidden command should not be documented")
+}
+
+func TestListInstancesBadOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script as limactl")
+	}
+	limactl := filepath.Join(t.TempDir(), "limactl")
+	assert.NilError(t, os.WriteFile(limactl, []byte("#!/bin/sh\necho '{bad'\n"), 0o755))
+	_, err := listInstances(t.Context(), limactl)
+	assert.ErrorContains(t, err, "failed to parse")
 }
