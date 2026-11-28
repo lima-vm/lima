@@ -109,3 +109,55 @@ func TestDiskDeleteActionSuccessAndSingleFailure(t *testing.T) {
 	_, statErr := os.Stat(lockedDir)
 	assert.NilError(t, statErr, "locked disk directory should still exist")
 }
+
+// TestDiskCreateActionRejectsNonPositiveSize verifies that disk creation fails
+// fast on a zero or negative size instead of creating an unreadable image.
+func TestDiskCreateActionRejectsNonPositiveSize(t *testing.T) {
+	t.Setenv("LIMA_HOME", t.TempDir())
+
+	// "0" parses to 0 via units.RAMInBytes and should be rejected with our check.
+	cmd := newTestDiskCreateCommand(t, "0", "qcow2")
+	err := diskCreateAction(cmd, []string{"dzero"})
+	assert.ErrorContains(t, err, "must be greater than 0")
+
+	diskDir, err := store.DiskDir("dzero")
+	assert.NilError(t, err)
+	_, statErr := os.Stat(diskDir)
+	assert.Assert(t, os.IsNotExist(statErr), "no disk directory should be created for size 0")
+}
+
+// TestDiskDeleteActionForceRemovesUninspectableDisk verifies that --force
+// removes a disk directory whose data disk cannot be opened, instead of
+// leaving it in place with no way to delete it.
+func TestDiskDeleteActionForceRemovesUninspectableDisk(t *testing.T) {
+	limaHome := t.TempDir()
+	t.Setenv("LIMA_HOME", limaHome)
+
+	diskDir, err := store.DiskDir("broken")
+	assert.NilError(t, err)
+	assert.NilError(t, os.MkdirAll(diskDir, 0o755))
+	// Create the data disk path as a directory so os.Open fails (IsADirectory).
+	assert.NilError(t, os.MkdirAll(filepath.Join(diskDir, filenames.DataDisk), 0o755))
+
+	// Without --force, the delete fails because InspectDisk returns an error.
+	err = diskDeleteAction(newTestDiskDeleteCommand(t), []string{"broken"})
+	assert.Assert(t, err != nil, "expected an error for the uninspectable disk without --force")
+	_, statErr := os.Stat(diskDir)
+	assert.NilError(t, statErr, "disk directory should still exist without --force")
+
+	// With --force, the directory is removed.
+	cmd := newTestDiskDeleteCommand(t)
+	assert.NilError(t, cmd.Flags().Set("force", "true"))
+	assert.NilError(t, diskDeleteAction(cmd, []string{"broken"}))
+	_, statErr = os.Stat(diskDir)
+	assert.Assert(t, os.IsNotExist(statErr), "uninspectable disk directory should be removed with --force")
+}
+
+func newTestDiskCreateCommand(t *testing.T, size, format string) *cobra.Command {
+	t.Helper()
+	cmd := &cobra.Command{}
+	cmd.Flags().String("size", size, "")
+	cmd.Flags().String("format", format, "")
+	cmd.SetContext(t.Context())
+	return cmd
+}
