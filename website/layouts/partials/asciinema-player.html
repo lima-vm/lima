@@ -112,6 +112,24 @@ SPDX-License-Identifier: Apache-2.0
     .asciinema-player-container {
       min-height: var(--asciinema-min-height);
     }
+
+    /* Docsy limits tabbed panes to 80% of the content width on larger screens.
+       The player scales its font to its width, so let tabbed panes with a player use the full width. */
+    .td-content > .nav-tabs:has(+ .tab-content .asciinema-window),
+    .td-content > .tab-content:has(.asciinema-window) > .tab-pane {
+      max-width: 100%;
+    }
+
+    /* Fill the tab with the player, like a code block in a tab. */
+    .tab-pane:has(> .asciinema-window) {
+      padding: 0;
+    }
+
+    .tab-pane > .asciinema-window {
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
   </style>
 
   <script>
@@ -124,11 +142,21 @@ SPDX-License-Identifier: Apache-2.0
 
           const options = JSON.parse(container.dataset.options);
 
-          AsciinemaPlayer.create(
+          // Autoplaying players play only while they are visible, so that a
+          // recording further down the page starts when the reader gets there.
+          const player = AsciinemaPlayer.create(
             container.dataset.cast,
             container,
-            options
+            { ...options, autoPlay: false, preload: true }
           );
+
+          if (options.autoPlay) {
+            new IntersectionObserver(function (entries) {
+              entries.forEach(function (entry) {
+                entry.isIntersecting ? player.play() : player.pause();
+              });
+            }, { threshold: 0.5 }).observe(container);
+          }
 
           container.dataset.initialized = "true";
         });

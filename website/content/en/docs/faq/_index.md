@@ -1,6 +1,6 @@
 ---
 title: FAQs
-weight: 6
+weight: 7
 ---
 <!-- doctoc: https://github.com/thlorenz/doctoc -->
 
