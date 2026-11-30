@@ -24,6 +24,16 @@ provision:
   script: |
     #!/bin/bash
     set -eux -o pipefail
+    # Ensure ports to appear in /proc/net/tcp*
+    # Needed since Podman v6
+    # https://github.com/podman-container-tools/podman/issues/30402
+    if [ ! -e /etc/containers/containers.conf.d/lima-force-port-listen.conf ]; then
+      mkdir -p /etc/containers/containers.conf.d
+      cat <<-EOF >/etc/containers/containers.conf.d/lima-force-port-listen.conf
+      [engine]
+      force_port_listen = true
+    EOF
+    fi
     command -v podman >/dev/null 2>&1 && test -e /etc/lima-podman && exit 0
     if [ ! -e /etc/systemd/system/podman.socket.d/override.conf ]; then
       mkdir -p /etc/systemd/system/podman.socket.d
