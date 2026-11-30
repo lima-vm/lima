@@ -22,6 +22,9 @@ type State = byte
 const (
 	TCPEstablished State = 0x1
 	TCPListen      State = 0xA
+	// TCPClose is reported for TCP sockets that are bound but neither listening nor connected
+	// ("bound-inactive" in `ss`).
+	TCPClose       State = 0x7
 	UDPUnconnected State = 0x7
 )
 

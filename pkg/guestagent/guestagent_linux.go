@@ -153,7 +153,10 @@ func (a *agent) LocalPorts(_ context.Context) ([]*api.IPPort, error) {
 	for _, f := range socketsList {
 		switch f.Kind {
 		case sockets.TCP, sockets.TCP6:
-			if f.State == sockets.TCPListen {
+			// Rootful Podman v6 reserves the port with bind() but does not call listen(),
+			// as the connections are forwarded via firewall rules.
+			// https://github.com/podman-container-tools/podman/issues/30402
+			if f.State == sockets.TCPListen || (f.State == sockets.TCPClose && f.Port != 0) {
 				res = append(res,
 					&api.IPPort{
 						Ip:       f.IP.String(),
