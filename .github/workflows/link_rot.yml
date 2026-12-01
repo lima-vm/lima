@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: Copyright The Lima Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Scheduled link-rot checker for the repository and the website.
+# See https://github.com/lima-vm/lima/issues/3635
+#
+# Unlike lint-quick.yml (which checks README.md on every PR), this workflow
+# runs on a daily schedule and on demand only, to avoid being noisy on PRs.
+name: Link rot
+
+on:
+  schedule:
+    # Run once a day at a somewhat unusual minute to avoid the top of the hour rush.
+  - cron: '37 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  link-rot:
+    name: "Check for link rot"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Check hyperlinks
+      uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8  # v2.9.0
+      with:
+        # Fail the job on broken links, but keep going to report as many as
+        # possible in a single run.
+        fail: true
+        args: >-
+          --no-progress
+          --exclude https://img.shields.io
+          --exclude http://127.0.0.1:8080
+          --exclude https://github.com/lima-vm/lima/releases/download
+          --exclude https://xbarapp.com
+          --exclude https://api.github.com
+          --exclude https://cloud-native.slack.com
+          --exclude https://x.com
+          --exclude https://deepwiki.com
+          './**/*.md'
+          './website/**/*.md'
+          './website/**/*.html'
+        token: ${{ secrets.GITHUB_TOKEN }}
