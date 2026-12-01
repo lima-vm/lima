@@ -364,7 +364,26 @@ func loadOrCreateInstance(cmd *cobra.Command, args []string, createOnly bool) (*
 		}
 	}
 	saveBrokenYAML := tty
-	return instance.Create(ctx, tmpl.Name, tmpl.Bytes, saveBrokenYAML)
+	inst, err := instance.Create(ctx, tmpl.Name, tmpl.Bytes, saveBrokenYAML)
+	if err != nil {
+		return nil, err
+	}
+	if createOnly {
+		start, err := flags.GetBool("start")
+		if err != nil {
+			return nil, err
+		}
+		if tty && !flags.Changed("start") {
+			start, err = askWhetherToStart(cmd)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if start {
+			return inst, instance.Start(ctx, inst, false, false)
+		}
+	}
+	return inst, nil
 }
 
 func applyYQExpressionToExistingInstance(ctx context.Context, inst *limatype.Instance, yq string) (*limatype.Instance, error) {
