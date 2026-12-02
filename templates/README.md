@@ -75,6 +75,7 @@ lima
 - [`experimental/gentoo`](./experimental/gentoo.yaml): Gentoo
 - [`experimental/opensuse-tumbleweed`](./experimental/opensuse-tumbleweed.yaml): openSUSE Tumbleweed
 - [`experimental/debian-sid`](./experimental/debian-sid.yaml): Debian Sid
+- [`experimental/w3bs-os`](./experimental/w3bs-os.yaml): [W3BS OS](https://w3bs.org/os) (Debian 13 with zsh, the w3bs CLI, mise, node, bun and pnpm)
 - [`experimental/fedora-rawhide`](./experimental/fedora-rawhide.yaml): Fedora Rawhide
 
 ### Non-Linux

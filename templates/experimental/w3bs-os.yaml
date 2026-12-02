@@ -1,0 +1,49 @@
+# W3BS OS (https://w3bs.org/os) in a Lima VM: Debian 13 "trixie" with zsh, the w3bs CLI,
+# mise (node, bun, pnpm), readm3, hqterm and ThreatCrush.
+#
+#   limactl start --name w3bs template:experimental/w3bs-os
+#   limactl shell w3bs
+#
+# Lima's own Debian 13 cloud image boots it (Lima needs cloud-init, which the W3BS OS
+# installer ISO leaves out); os/vm/convert.sh then makes it W3BS OS, the same steps the
+# ISO's installer runs after its disk and boot loader work. Source:
+# https://github.com/profullstack/w3bs.org/tree/main/os/vm
+minimumLimaVersion: 2.0.0
+
+base:
+- template:_images/debian-13
+- template:_default/mounts
+
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    test -e /etc/w3bs-os-release && exit 0
+    curl -fsSL https://w3bs.org/os/convert.sh -o /usr/local/sbin/w3bs-os-convert
+    chmod 0755 /usr/local/sbin/w3bs-os-convert
+    w3bs-os-convert --part system --edition lima --user "{{.User}}"
+- mode: user
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    test -x "$HOME/.local/bin/w3bs" && exit 0
+    /usr/local/sbin/w3bs-os-convert --part user
+
+probes:
+- description: W3BS OS is set up
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    if ! timeout 900s bash -c "until test -e /etc/w3bs-os-release && test -x \$HOME/.local/bin/w3bs; do sleep 5; done"; then
+      echo >&2 "W3BS OS is not set up yet"
+      exit 1
+    fi
+  hint: See "/var/log/w3bs-os-convert.log" and "/var/log/cloud-init-output.log" in the guest
+
+message: |
+  W3BS OS is ready. Open a shell (zsh) in it:
+  ------
+  limactl shell {{.Name}}
+  w3bs install <package>     # any package on https://w3bs.org/packages
+  ------
