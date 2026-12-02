@@ -7,10 +7,6 @@ weight: 20
 
 Bugs and feature requests can be submitted via <https://github.com/lima-vm/lima/issues>.
 
-Only report problems you have actually encountered while using Lima. Issues found solely by AI scanning of the codebase, without reproducing them on a running instance, may be closed without investigation. If such a finding seems critical (e.g., data loss or wide user impact), report it with your reasoning.
-
-When reporting a bug, include the steps to reproduce it, the Lima version and host OS you used, and the relevant logs or error output.
-
 For asking questions, use [GitHub Discussions](https://github.com/lima-vm/lima/discussions) or [Slack (`#lima`)](https://slack.cncf.io).
 
 Security vulnerabilities must not be reported as public issues; follow the process in <https://github.com/lima-vm/.github/blob/main/SECURITY.md> instead.
@@ -19,32 +15,20 @@ Security vulnerabilities must not be reported as public issues; follow the proce
 
 ### Getting Involved
 
-We welcome new contributors! Here are some ways to get started and engage with the Lima community:
+We welcome new contributors and we’re glad to have you here, your contributions make Lima better!
 
-#### Introduce Yourself
-
-- Join our [community communication channels](https://lima-vm.io/docs/community/#communication-channels) (Slack, GitHub Discussions, Zoom meetings) and say hello! Let us know your interests and how you’d like to help. Also share how your [organization](https://github.com/lima-vm/lima/discussions/2390) is involved with Lima.
-
-#### Learn Where Work Is Needed
-
-- Check the [Lima Roadmap](https://lima-vm.io/docs/community/roadmap/), related [issues](https://github.com/lima-vm/lima/issues), and [discussions](https://github.com/lima-vm/lima/discussions) to see ongoing and planned work.
-- Read through the [documentation](https://lima-vm.io/docs/) to understand the project’s goals and architecture.
-
-#### Find Open Issues
-
-- Browse [GitHub Issues](https://github.com/lima-vm/lima/issues) labeled as [`good first issue`](https://github.com/lima-vm/lima/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) for tasks that are great for new contributors.
-- If you’re unsure where to start, ask in the community channels or open a new discussion.
-
-We’re glad to have you here, your contributions make Lima better!
+- Say hello in our [community channels](https://lima-vm.io/docs/community/#communication-channels), and share how your [organization](https://github.com/lima-vm/lima/discussions/2390) uses Lima.
+- See the [roadmap](https://lima-vm.io/docs/community/roadmap/), [issues](https://github.com/lima-vm/lima/issues), and [discussions](https://github.com/lima-vm/lima/discussions) for ongoing and planned work.
+- Start with issues labeled [`good first issue`](https://github.com/lima-vm/lima/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and ask to be assigned, or ask in the community channels if you're unsure where to start.
 
 ### Sending pull requests
 
 Pull requests can be submitted to <https://github.com/lima-vm/lima/pulls>. Please ensure that you are familiar with the below policies before submitting pull requests.
 
 #### Talk first, code later
-With the rise of AI coding assistants, code can now be generated far faster than before, while the time and effort required to review and maintain it remain unchanged. To keep the review workload sustainable for maintainers, Lima enforces an "issue first" policy.
+AI tools make code fast to write, but not to review. To keep review sustainable, Lima follows an "issue first" policy.
 
-Before opening a pull request, you MUST open an issue and explain your idea. You may only work on an issue if you have been assigned to the issue by a maintainer. This applies even to issues you filed yourself.
+Before opening a pull request, please open an issue to explain your idea, and wait for a maintainer to assign it to you. If nobody has assigned it within a week, feel free to open a pull request linked to it.
 
 Pull requests that are not linked to an issue assigned to you may be closed without review.
 
@@ -54,29 +38,29 @@ Pull requests that are not linked to an issue assigned to you may be closed with
 - Simple tool, dependency (for example when Dependabot fails) or template updates.
 - Fixing dead links.
 
+If an assignee of an existing issue seems inactive, ask them first; if they don't reply, you may take over.
+
 #### One fix per pull request
-Each pull request should fix one specific thing. Do not mix unrelated changes in one pull request. For large, ground-breaking work that needs many changes to test CI or integration, a draft pull request is okay first. After that, split the work into smaller pull requests that depend on each other.
+Each pull request should fix one thing; do not mix unrelated changes. For large work that needs many changes to test CI or integration, start with a draft pull request, then split it into smaller dependent pull requests.
 
-It is highly suggested to add [tests]({{< ref "/docs/dev/testing" >}}) for every non-trivial pull requests.
-A test can be implemented as a unit test rather than an integration test when it is possible,
-to avoid slowing the integration test CI.
+Please add [tests]({{< ref "/docs/dev/testing" >}}) for non-trivial pull requests, preferring unit tests over integration tests where possible to keep the integration CI fast.
 
-Usually, all commits in a pull request need to be squashed to a single commit before it can be merged. Rebase on the latest `master` branch in case GitHub shows that there are merge conflicts! For tips on squashing commits and rebasing before submitting your pull request, see [Git Tips]({{< ref "/docs/dev/git" >}}).
+Commits usually need to be squashed into one before merging. Rebase on the latest `master` if GitHub reports merge conflicts. See [Git Tips]({{< ref "/docs/dev/git" >}}) for help with squashing and rebasing.
 
 #### Test your changes before submitting
-Every pull request that touches code must be tested by running a Lima VM instance; a passing build or unit tests alone are not sufficient. New contributors must also include untrimmed logs or screenshots from the VM instance under a "How I tested this" section of the pull request description, clearly showing that the issue is fixed or the feature works.
+Please test every code change on a running Lima VM instance; a passing build or unit tests alone are not enough. New contributors, please also include logs or screenshots from the VM instance under a "How I tested this" section of the pull request description, showing that the issue is fixed or the feature works.
 
 💡 **Tip:** When pasting logs directly, use the `/details` command in the pull request description (which inserts a collapsible `<details>` block) under "How I tested this" to keep the description tidy.
 
-Pull requests without adequate evidence of testing may be closed without review. These rules help keep review time useful and fair for maintainers.
+Without evidence of testing, we may have to close the pull request without review. This helps keep review time useful and fair for maintainers.
 
 #### Humans are responsible for all content
 
-All content in your pull request whether written directly by you or generated with AI tools must be thoroughly reviewed by you. If you used AI to help write any part of a pull request, you must run a separate AI review of your changes before opening it. Address the findings, or explain in the pull request description why you chose not to.
+Please review everything in your pull request carefully, whether you wrote it or an AI tool did. If AI helped write any part of it, run a separate AI review before opening the pull request, and address the findings or explain in the description why you did not.
 
-💡 **Tip:** The review may use the same model or tool, but it must start in a fresh session with no access to the implementation conversation. A session that helped write the code is anchored on its own approach and tends to defend it, whereas a fresh session has no such investment and is better placed to look for flaws.
+💡 **Tip:** The review may use the same model or tool, but must start in a fresh session without the implementation conversation. A session that wrote the code tends to defend its own approach; a fresh one is better at spotting flaws.
 
-You are responsible for ensuring the description is clear, accurate, and free of errors. It is often discouraged to have long AI-generated text blocks for pull request description, as reviewers need clear explanations directly from the contributor. When reviewers leave review comments, reply yourself without relying on AI tools.
+You are responsible for a clear and accurate description. Avoid long AI-generated descriptions; reviewers want explanations from you directly. Reply to review comments yourself, without relying on AI tools.
 
 #### Legal sign-off (DCO)
 
