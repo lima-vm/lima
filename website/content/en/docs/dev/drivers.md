@@ -6,7 +6,7 @@ weight: 15
  | ⚡ Requirement | Lima >= 2.0 |
  |----------------|-------------|
 
-Lima supports two types of drivers: **internal** and **external**. This architecture allows for extensibility and platform-specific implementations. Drivers are unware whether they are internal or external.
+Lima supports two types of drivers: **internal** and **external**. This architecture allows for extensibility and platform-specific implementations. Drivers are unaware of whether they are internal or external.
 
 > **💡 See also**: [VM Types]({{< ref "/docs/config/vmtype" >}}) for user configuration of different virtualization backends.
 
