@@ -847,12 +847,13 @@ func TestValidateAudioInterfaceKeepsOtherErrors(t *testing.T) {
 
 func TestValidateGuestSocketPortForward(t *testing.T) {
 	// A guest socket rule has no guest port range, so the empty range that
-	// FillPortForwardDefaults leaves must not be rejected.
+	// FillPortForwardDefaults leaves must not be rejected. The rule maps the socket
+	// to a port rather than a host socket so that the config needs no host path.
 	y, err := Load(t.Context(), []byte(`
 images: [{"location": "/"}]
 portForwards:
 - guestSocket: /run/app.sock
-  hostSocket: /tmp/app.sock
+  hostPort: 8443
   static: true
 `), "guest-socket.yaml")
 	assert.NilError(t, err)
@@ -863,7 +864,7 @@ portForwards:
 images: [{"location": "/"}]
 portForwards:
 - guestSocket: /run/app.sock
-  hostSocket: /tmp/app.sock
+  hostPort: 8443
   guestPortRange: [70000, 70000]
 `), "guest-socket-range.yaml")
 	assert.NilError(t, err)
