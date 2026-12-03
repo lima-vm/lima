@@ -3,6 +3,11 @@ title: Breaking changes
 weight: 20
 ---
 
+## v2.4.0
+- The `param` values in `$LIMA_HOME/_config/default.yaml` and `$LIMA_HOME/_config/override.yaml` are now
+  visible to `{{.Param.Key}}` in templates, consistently with `$PARAM_Key` in provisioning scripts.
+  Previously, templates only saw the `param` values of the instance's own `lima.yaml`.
+
 ## v2.3.0
 - The experimental `_LIMA_WINDOWS_EXTRA_PATH` environment variable was removed. It prepended directories to
   `limactl.exe`'s own PATH on Windows hosts, leaving the calling shell's PATH untouched. Put them on `PATH`
