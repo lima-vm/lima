@@ -1052,7 +1052,11 @@ func FillPortForwardDefaults(rule *limatype.PortForward, instDir string, user li
 	if rule.HostIP == nil {
 		rule.HostIP = IPv4loopback1
 	}
-	if rule.GuestPortRange[0] == 0 && rule.GuestPortRange[1] == 0 {
+	// A rule that forwards a guest socket names no guest port, so leave the guest port
+	// range empty. Defaulting it to 1-65535 here made the rule look like it covered
+	// every guest port: pkg/portfwd then treated each dynamic port as statically
+	// forwarded and skipped it (https://github.com/lima-vm/lima/issues/5898).
+	if rule.GuestSocket == "" && rule.GuestPortRange[0] == 0 && rule.GuestPortRange[1] == 0 {
 		if rule.GuestPort == 0 {
 			rule.GuestPortRange[0] = 1
 			rule.GuestPortRange[1] = 65535

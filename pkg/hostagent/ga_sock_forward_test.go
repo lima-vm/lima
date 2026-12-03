@@ -197,3 +197,50 @@ func TestGuestAgentSockForward_SerializedUnderContention(t *testing.T) {
 	defer mu.Unlock()
 	assert.Equal(t, maxActive, 1, "forwardSSH calls overlapped — gaSockForwardMu is not serializing the ga.sock forward path")
 }
+
+// A static guestSocket rule is forwarded by forwardGuestSockets, so separateStaticPortForwards
+// must leave it in instConfig.PortForwards; removing it dropped the forward entirely
+// (https://github.com/lima-vm/lima/issues/5898).
+func TestSeparateStaticPortForwardsKeepsStaticGuestSockets(t *testing.T) {
+	socketRule := limatype.PortForward{GuestSocket: "/run/app.sock", HostSocket: "/tmp/app.sock", Static: true}
+	a := &HostAgent{instConfig: &limatype.LimaYAML{PortForwards: []limatype.PortForward{
+		{GuestPort: 80, HostPort: 8080, Static: true},
+		socketRule,
+		{GuestPort: 443, HostPort: 8443},
+	}}}
+
+	static := a.separateStaticPortForwards()
+	assert.DeepEqual(t, static, []limatype.PortForward{{GuestPort: 80, HostPort: 8080, Static: true}})
+	assert.DeepEqual(t, a.instConfig.PortForwards, []limatype.PortForward{
+		socketRule,
+		{GuestPort: 443, HostPort: 8443},
+	})
+}
+
+func TestStaticGuestSocketForwardedAfterSeparation(t *testing.T) {
+	//nolint:usetesting // t.TempDir() may return a path too long for a Unix socket.
+	dir, err := os.MkdirTemp("", "lima")
+	assert.NilError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	hostSocket := filepath.Join(dir, "app.sock")
+
+	a := &HostAgent{
+		instConfig: &limatype.LimaYAML{PortForwards: []limatype.PortForward{
+			{GuestSocket: "/run/app.sock", HostSocket: hostSocket, Static: true},
+		}},
+		grpcPortForwarder: portfwd.NewPortForwarder(nil, false, false, nil),
+	}
+	defer a.grpcPortForwarder.Close()
+
+	a.separateStaticPortForwards()
+	a.forwardGuestSockets(t.Context(), false)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err = os.Stat(hostSocket); err == nil || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	assert.NilError(t, err, "the gRPC forwarder did not listen on %s", hostSocket)
+}

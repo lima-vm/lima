@@ -941,7 +941,8 @@ func (a *HostAgent) addStaticPortForwardsFromList(ctx context.Context, staticPor
 }
 
 // separateStaticPortForwards separates static port forwards from a.instConfig.PortForwards,
-// updates a.instConfig.PortForwards to contain only non-static port forwards,
+// updates a.instConfig.PortForwards to contain only non-static port forwards and static
+// guest socket forwards (which forwardGuestSockets still has to see),
 // and returns the list of static port forwards.
 func (a *HostAgent) separateStaticPortForwards() []limatype.PortForward {
 	staticPortForwards := make([]limatype.PortForward, 0, len(a.instConfig.PortForwards))
@@ -949,7 +950,10 @@ func (a *HostAgent) separateStaticPortForwards() []limatype.PortForward {
 
 	for i := range len(a.instConfig.PortForwards) {
 		rule := a.instConfig.PortForwards[i]
-		if rule.Static {
+		// Guest socket rules are forwarded by forwardGuestSockets, not by
+		// addStaticPortForwardsFromList, so a static socket rule has to stay in
+		// instConfig.PortForwards; separating it here dropped the forward entirely.
+		if rule.Static && rule.GuestSocket == "" {
 			logrus.Debugf("Found static port forward: guest=%d host=%d", rule.GuestPort, rule.HostPort)
 			staticPortForwards = append(staticPortForwards, rule)
 		} else {

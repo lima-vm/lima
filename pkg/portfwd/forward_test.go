@@ -71,3 +71,23 @@ func TestForwardingAddressesIgnoresAllPorts(t *testing.T) {
 	hostAddr, _ := fw.forwardingAddresses(&api.IPPort{Ip: "127.0.0.1", Port: 8080, Protocol: limatype.ProtoTCP})
 	assert.Equal(t, hostAddr, "127.0.0.1:8080")
 }
+
+// A static guestSocket rule must not be mistaken for a static port rule: it forwards a
+// socket, and treating its (formerly defaulted 1-65535) guest port range as static
+// suppressed dynamic forwarding for every guest port (https://github.com/lima-vm/lima/issues/5898).
+func TestStaticGuestSocketRuleDoesNotBlockDynamicPorts(t *testing.T) {
+	user := limatype.User{UID: new(uint32), Name: new("user"), Home: new("/home/user")}
+	rules := []limatype.PortForward{
+		{GuestSocket: "/run/app.sock", HostSocket: "/tmp/app.sock", Static: true},
+		{},
+	}
+	for i := range rules {
+		limayaml.FillPortForwardDefaults(&rules[i], "/tmp/inst", user, map[string]string{})
+	}
+	fw := &Forwarder{rules: rules}
+
+	guest := &api.IPPort{Ip: "127.0.0.1", Port: 18080, Protocol: limatype.ProtoTCP}
+	assert.Assert(t, !fw.isPortStaticallyForwarded(guest), "a guestSocket rule must not shadow dynamic port %d", guest.Port)
+	hostAddr, _ := fw.forwardingAddresses(guest)
+	assert.Equal(t, hostAddr, "127.0.0.1:18080")
+}

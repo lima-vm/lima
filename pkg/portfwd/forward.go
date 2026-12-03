@@ -147,6 +147,12 @@ func (fw *Forwarder) isPortStaticallyForwarded(guest *api.IPPort) bool {
 		if !rule.Static {
 			continue
 		}
+		// A guestSocket rule forwards a socket, not guest ports; its guest port range is
+		// empty after FillPortForwardDefaults, but skip it explicitly as well so a rule
+		// that still carries a range cannot shadow every dynamic port.
+		if rule.GuestSocket != "" {
+			continue
+		}
 		if guest.Port >= int32(rule.GuestPortRange[0]) && guest.Port <= int32(rule.GuestPortRange[1]) {
 			return true
 		}

@@ -307,6 +307,7 @@ func TestFillDefault(t *testing.T) {
 	expect.PortForwards[2].HostPort = 8888
 	expect.PortForwards[2].HostPortRange = [2]int{8888, 8888}
 
+	expect.PortForwards[3].GuestPortRange = [2]int{0, 0}
 	expect.PortForwards[3].HostPortRange = [2]int{0, 0}
 	expect.PortForwards[3].GuestSocket = fmt.Sprintf("%s | %s | %s | %s", user.HomeDir, user.Uid, user.Username, y.Param["ONE"])
 	expect.PortForwards[3].HostSocket = fmt.Sprintf("%s | %s | %s | %s | %s | %s", hostHome, instDir, instName, currentUser.Uid, currentUser.Username, y.Param["ONE"])
@@ -1146,4 +1147,26 @@ func TestValidatePasswordlessSudoFalseNoPlainRequiredOnMacOS(t *testing.T) {
 	}
 	err := Validate(y, false)
 	assert.NilError(t, err)
+}
+
+func TestFillPortForwardDefaultsGuestSocketHasNoGuestPortRange(t *testing.T) {
+	user := limatype.User{UID: new(uint32), Name: new("user"), Home: new("/home/user")}
+
+	// A guest socket rule names no guest port, so it must not look like it covers
+	// every port after defaults are filled (https://github.com/lima-vm/lima/issues/5898).
+	rule := limatype.PortForward{GuestSocket: "/run/app.sock", HostSocket: "/tmp/app.sock", Static: true}
+	FillPortForwardDefaults(&rule, "/tmp/inst", user, map[string]string{})
+	assert.DeepEqual(t, rule.GuestPortRange, [2]int{0, 0})
+	assert.DeepEqual(t, rule.HostPortRange, [2]int{0, 0})
+
+	// Port rules keep the defaults that were already documented.
+	rule = limatype.PortForward{}
+	FillPortForwardDefaults(&rule, "/tmp/inst", user, map[string]string{})
+	assert.DeepEqual(t, rule.GuestPortRange, [2]int{1, 65535})
+	assert.DeepEqual(t, rule.HostPortRange, [2]int{1, 65535})
+
+	rule = limatype.PortForward{GuestPort: 80}
+	FillPortForwardDefaults(&rule, "/tmp/inst", user, map[string]string{})
+	assert.DeepEqual(t, rule.GuestPortRange, [2]int{80, 80})
+	assert.DeepEqual(t, rule.HostPortRange, [2]int{80, 80})
 }
