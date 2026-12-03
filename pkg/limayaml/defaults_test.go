@@ -9,9 +9,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -1173,4 +1175,39 @@ func TestFillDefaultMountLocationPrecedence(t *testing.T) {
 		}
 	}
 	assert.DeepEqual(t, got, []string{filepath.Join(limaHome, "from-override")})
+}
+
+func TestFieldsNotMergedByReflectionExist(t *testing.T) {
+	for _, path := range fieldsNotMergedByReflection {
+		typ := reflect.TypeFor[limatype.LimaYAML]()
+		for name := range strings.SplitSeq(path, ".") {
+			f, ok := typ.FieldByName(name)
+			assert.Assert(t, ok, "unknown field %q in fieldsNotMergedByReflection", path)
+			typ = f.Type
+		}
+	}
+}
+
+func TestFillDefaultParamFromOverrideIsUsedInTemplates(t *testing.T) {
+	y := limatype.LimaYAML{
+		Param: map[string]string{"A": "y", "B": "y"},
+		Provision: []limatype.Provision{
+			{Mode: limatype.ProvisionModeSystem, Script: new("echo {{.Param.A}} {{.Param.B}} {{.Param.C}}")},
+		},
+	}
+	d := limatype.LimaYAML{Param: map[string]string{"A": "d", "C": "d"}}
+	o := limatype.LimaYAML{Param: map[string]string{"B": "o"}}
+	FillDefault(t.Context(), &y, &d, &o, "test.yaml", false)
+	assert.DeepEqual(t, map[string]string{"A": "y", "B": "o", "C": "d"}, y.Param)
+	assert.Equal(t, "echo y o d", *y.Provision[0].Script)
+}
+
+func TestFillDefaultCACertificatesAreUniquelyAppendedInOrder(t *testing.T) {
+	y := limatype.LimaYAML{CACertificates: limatype.CACertificates{Files: []string{"a", "b"}}}
+	d := limatype.LimaYAML{CACertificates: limatype.CACertificates{Files: []string{"b", "c"}}}
+	o := limatype.LimaYAML{CACertificates: limatype.CACertificates{Files: []string{"a"}, Certs: []string{"x", "x"}}}
+	FillDefault(t.Context(), &y, &d, &o, "test.yaml", false)
+	// d, y, o order, as cloud-init names the certificate files by their position in the list
+	assert.DeepEqual(t, []string{"b", "c", "a"}, y.CACertificates.Files)
+	assert.DeepEqual(t, []string{"x"}, y.CACertificates.Certs)
 }
