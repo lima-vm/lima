@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -179,4 +180,36 @@ func TestDiskDeleteActionForceUninspectableDisk(t *testing.T) {
 		assert.NilError(t, diskDeleteAction(forceCmd, []string{"nonexistent"}))
 		assert.ErrorContains(t, diskDeleteAction(forceCmd, []string{"../bad"}), "identifier")
 	})
+}
+
+func TestDiskUnlockActionBatchMixedSuccessAndFailure(t *testing.T) {
+	limaHome := t.TempDir()
+	t.Setenv("LIMA_HOME", limaHome)
+
+	// No lima.yaml, so store.Inspect fails and the disks count as safe to unlock.
+	ghostDir := filepath.Join(limaHome, "ghost")
+	assert.NilError(t, os.MkdirAll(ghostDir, 0o755))
+
+	ok1Dir := createTestDisk(t, "ok1", ghostDir)
+	ok2Dir := createTestDisk(t, "ok2", ghostDir)
+
+	// "../bad" fails identifier validation inside InspectDisk, which is the error
+	// that used to end the loop before the later disks were reached.
+	err := diskUnlockAction(newTestDiskUnlockCommand(t), []string{"ok1", "../bad", "ok2", "nonexistent"})
+	assert.Assert(t, err != nil, "diskUnlockAction should return accumulated errors")
+	assert.ErrorContains(t, err, "../bad")
+	// `nonexistent` is skipped with a warning, so it must not reach the joined error.
+	assert.Assert(t, !strings.Contains(err.Error(), "nonexistent"), "a non-existent disk should be skipped, not accumulated")
+
+	for _, unlocked := range []string{ok1Dir, ok2Dir} {
+		_, statErr := os.Lstat(filepath.Join(unlocked, filenames.InUseBy))
+		assert.Assert(t, os.IsNotExist(statErr), "%s should have been unlocked", unlocked)
+	}
+}
+
+func newTestDiskUnlockCommand(t *testing.T) *cobra.Command {
+	t.Helper()
+	cmd := &cobra.Command{}
+	cmd.SetContext(t.Context())
+	return cmd
 }
