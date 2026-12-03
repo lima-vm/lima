@@ -10,6 +10,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"os/user"
@@ -162,6 +163,9 @@ var fieldsNotMergedByReflection = []string{
 	// as mixing up the name servers of different configurations makes no sense.
 	"DNS",
 
+	// "-key" and "key" are the same kernel parameter, and the built-in defaults are merged per key.
+	"Sysctls",
+
 	// CA certificates are appended in d, y, o order (not o, y, d), and deduplicated.
 	// The order is visible in the guest: cloud-init names the certificate files by their position in the list.
 	"CACertificates.Files",
@@ -235,6 +239,7 @@ func builtinDefaults() *limatype.LimaYAML {
 //     entry; the highest priority setting wins for every field, including Location.
 //   - Networks are appended in d, y, o order, but "merged" when the interface name matches a previous entry.
 //   - DNS are picked from the highest priority where DNS is not empty.
+//   - Sysctls are merged like the other maps, but on top of the built-in defaults, and "-key" replaces "key".
 //   - CACertificates Files and Certs are uniquely appended in d, y, o order.
 func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath string, warn bool) {
 	instDir := filepath.Dir(filePath)
@@ -652,6 +657,25 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		y.DNS = o.DNS
 	}
 
+	sysctls := make(map[string]*string)
+	if *y.OS == limatype.LINUX {
+		// The values recommended by kind:
+		// https://kind.sigs.k8s.io/docs/user/known-issues/#pod-errors-due-to-too-many-open-files
+		sysctls["fs.inotify.max_user_watches"] = new("524288")
+		sysctls["fs.inotify.max_user_instances"] = new("512")
+		// For rootless containers ("-": ignored by kernels that do not have the key)
+		sysctls["-kernel.unprivileged_userns_clone"] = new("1")
+		// Keep port 22 privileged so that non-root users cannot bind a fake sshd.
+		sysctls["net.ipv4.ip_unprivileged_port_start"] = new("23")
+		sysctls["net.ipv4.ping_group_range"] = new("0 2147483647")
+	}
+	// The builtin defaults are set even when the user specifies sysctls, so that setting
+	// one key does not drop the others, e.g. those needed by rootless containers.
+	mergeSysctls(sysctls, d.Sysctls)
+	mergeSysctls(sysctls, y.Sysctls)
+	mergeSysctls(sysctls, o.Sysctls)
+	y.Sysctls = sysctls
+
 	y.CACertificates.Files = unique(slices.Concat(d.CACertificates.Files, y.CACertificates.Files, o.CACertificates.Files))
 	y.CACertificates.Certs = unique(slices.Concat(d.CACertificates.Certs, y.CACertificates.Certs, o.CACertificates.Certs))
 
@@ -681,6 +705,19 @@ func ExistingLimaVersion(instDir string) string {
 	}
 }
 
+// mergeSysctls copies src into dst. The "-" prefix only tells sysctl to ignore a failure,
+// so "-key" and "key" name the same kernel parameter, and one replaces the other.
+// A null value is kept, so that the key stays removed when the filled YAML is loaded again.
+func mergeSysctls(dst, src map[string]*string) {
+	// Sorted, so that "key" always wins when src has both.
+	for _, key := range slices.Sorted(maps.Keys(src)) {
+		name := strings.TrimPrefix(key, "-")
+		delete(dst, name)
+		delete(dst, "-"+name)
+		dst[key] = src[key]
+	}
+}
+
 func fixUpForPlainMode(y *limatype.LimaYAML) {
 	if !*y.Plain {
 		return
@@ -690,6 +727,7 @@ func fixUpForPlainMode(y *limatype.LimaYAML) {
 	y.Containerd.System = new(false)
 	y.Containerd.User = new(false)
 	y.TimeZone = new("")
+	y.Sysctls = nil
 }
 
 // deleteNonStaticPortForwards removes all non-static port forwarding rules in case of Plain mode.

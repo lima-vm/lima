@@ -5,6 +5,7 @@ package limayaml
 
 import (
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path"
@@ -118,6 +119,13 @@ func TestFillDefault(t *testing.T) {
 		Disk:               new(defaultDiskSizeAsString()),
 		GuestInstallPrefix: new(defaultGuestInstallPrefix()),
 		UpgradePackages:    new(false),
+		Sysctls: map[string]*string{
+			"-kernel.unprivileged_userns_clone":   new("1"),
+			"fs.inotify.max_user_watches":         new("524288"),
+			"fs.inotify.max_user_instances":       new("512"),
+			"net.ipv4.ip_unprivileged_port_start": new("23"),
+			"net.ipv4.ping_group_range":           new("0 2147483647"),
+		},
 		Containerd: limatype.Containerd{
 			System:   new(false),
 			User:     new(true),
@@ -711,6 +719,7 @@ func TestFillDefault(t *testing.T) {
 	y = filledDefaults
 
 	expect = o
+	expect.Sysctls = builtin.Sysctls
 
 	expect.Provision = slices.Concat(o.Provision, y.Provision, dExpected.Provision)
 	expect.Probes = slices.Concat(o.Probes, y.Probes, dExpected.Probes)
@@ -773,6 +782,95 @@ func TestFillDefault(t *testing.T) {
 
 	FillDefault(t.Context(), &y, &d, &o, filePath, false)
 	assert.DeepEqual(t, &y, &expect, opts...)
+}
+
+func TestFillDefaultSysctls(t *testing.T) {
+	const watches = "fs.inotify.max_user_watches"
+	builtin := map[string]*string{
+		"-kernel.unprivileged_userns_clone":   new("1"),
+		watches:                               new("524288"),
+		"fs.inotify.max_user_instances":       new("512"),
+		"net.ipv4.ip_unprivileged_port_start": new("23"),
+		"net.ipv4.ping_group_range":           new("0 2147483647"),
+	}
+	with := func(m map[string]*string) map[string]*string {
+		expected := maps.Clone(builtin)
+		maps.Copy(expected, m)
+		return expected
+	}
+	tests := []struct {
+		name     string
+		os       limatype.OS
+		plain    bool
+		d, y, o  map[string]*string
+		expected map[string]*string
+	}{
+		{name: "builtin", os: limatype.LINUX, expected: builtin},
+		{
+			name: "default.yaml overrides builtin", os: limatype.LINUX,
+			d:        map[string]*string{watches: new("1"), "vm.max_map_count": new("2")},
+			expected: with(map[string]*string{watches: new("1"), "vm.max_map_count": new("2")}),
+		},
+		{
+			name: "instance overrides default.yaml", os: limatype.LINUX,
+			d:        map[string]*string{watches: new("1")},
+			y:        map[string]*string{watches: new("3")},
+			expected: with(map[string]*string{watches: new("3")}),
+		},
+		{
+			name: "override.yaml wins", os: limatype.LINUX,
+			d:        map[string]*string{watches: new("1")},
+			y:        map[string]*string{watches: new("3")},
+			o:        map[string]*string{watches: new("4")},
+			expected: with(map[string]*string{watches: new("4")}),
+		},
+		{
+			name: "null and empty are kept", os: limatype.LINUX,
+			y: map[string]*string{
+				watches:                               nil,
+				"fs.inotify.max_user_instances":       nil,
+				"-kernel.unprivileged_userns_clone":   nil,
+				"net.ipv4.ip_unprivileged_port_start": nil,
+				"kernel.core_pattern":                 new(""),
+			},
+			expected: map[string]*string{
+				watches:                               nil,
+				"fs.inotify.max_user_instances":       nil,
+				"-kernel.unprivileged_userns_clone":   nil,
+				"net.ipv4.ip_unprivileged_port_start": nil,
+				"net.ipv4.ping_group_range":           new("0 2147483647"),
+				"kernel.core_pattern":                 new(""),
+			},
+		},
+		{
+			name: "the - prefix is not part of the key", os: limatype.LINUX,
+			d: map[string]*string{"vm.max_map_count": new("1"), watches: new("1")},
+			y: map[string]*string{
+				"-" + watches:                      new("3"),
+				"kernel.unprivileged_userns_clone": nil,
+				"fs.inotify.max_user_instances":    new("4"),
+				"-fs.inotify.max_user_instances":   new("5"),
+			},
+			o: map[string]*string{"-vm.max_map_count": new("2")},
+			expected: map[string]*string{
+				"-" + watches:                         new("3"),
+				"kernel.unprivileged_userns_clone":    nil,
+				"fs.inotify.max_user_instances":       new("4"),
+				"net.ipv4.ip_unprivileged_port_start": new("23"),
+				"net.ipv4.ping_group_range":           new("0 2147483647"),
+				"-vm.max_map_count":                   new("2"),
+			},
+		},
+		{name: "no builtin for macOS guests", os: limatype.DARWIN, expected: map[string]*string{}},
+		{name: "ignored in plain mode", os: limatype.LINUX, plain: true, y: map[string]*string{watches: new("3")}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			y := limatype.LimaYAML{OS: new(tc.os), Arch: new(limatype.AARCH64), Plain: new(tc.plain), Sysctls: tc.y}
+			FillDefault(t.Context(), &y, &limatype.LimaYAML{Sysctls: tc.d}, &limatype.LimaYAML{Sysctls: tc.o}, "", false)
+			assert.DeepEqual(t, y.Sysctls, tc.expected)
+		})
+	}
 }
 
 func TestFillDefaultHostLoopback(t *testing.T) {

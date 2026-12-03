@@ -622,6 +622,21 @@ networks:
 # env:
 #   KEY: value
 
+# Kernel parameters of Linux guests, written to /etc/sysctl.d/99-lima.conf. Ignored in plain mode.
+# The inotify limits are higher than most kernel defaults, so that kind clusters
+# and file watchers don't hit "too many open files". The other values are for rootless containers.
+# A failure to set a key that begins with "-" is ignored.
+# Set a key to null to use the value of the distro. On an existing instance, this can take two restarts.
+# An empty value can take a second start on older distros.
+# 🟢 Builtin default:
+#   -kernel.unprivileged_userns_clone: 1
+#   fs.inotify.max_user_instances: 512
+#   fs.inotify.max_user_watches: 524288
+#   net.ipv4.ip_unprivileged_port_start: 23
+#   net.ipv4.ping_group_range: 0 2147483647
+# sysctls:
+#   fs.inotify.max_user_watches: 1048576
+
 # Defines variables used for customizing the functionality.
 # Key names must start with an uppercase or lowercase letter followed by
 # any number of letters, digits, and underscores.
@@ -766,6 +781,9 @@ tpm: null
 #   name with higher priority definitions. This does not apply if the
 #  `interface` field is empty. `networks` are therefore also processed
 #  in lowest to highest priority order.
+#
+# - `sysctls` also start with the builtin defaults, so setting one key keeps
+#   the others.
 
 # ===================================================================== #
 # END OF TEMPLATE
