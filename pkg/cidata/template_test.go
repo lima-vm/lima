@@ -275,12 +275,36 @@ func TestTemplateGuestOSVersion(t *testing.T) {
 	assert.Assert(t, strings.Contains(limaEnv, "LIMA_CIDATA_GUEST_OS_BUILD_VERSION=\n"))
 }
 
+func TestTemplateSysctls(t *testing.T) {
+	args := &TemplateArgs{
+		Name:       "default",
+		User:       "foo",
+		UID:        501,
+		Home:       "/home/foo.guest",
+		Shell:      "/bin/bash",
+		SSHPubKeys: []string{"ssh-rsa dummy foo@example.com"},
+		MountType:  "reverse-sshfs",
+		OS:         "Linux",
+		Sysctls: map[string]*string{
+			"fs.inotify.max_user_instances": new("512"),
+			"net.ipv4.ip_local_port_range":  new("1024 65535"),
+		},
+	}
+	assert.Equal(t, renderCIDataFile(t, args, "sysctl.conf"),
+		"fs.inotify.max_user_instances = 512\nnet.ipv4.ip_local_port_range = 1024 65535\n")
+}
+
 func renderLimaEnv(t *testing.T, args *TemplateArgs) string {
+	t.Helper()
+	return renderCIDataFile(t, args, "lima.env")
+}
+
+func renderCIDataFile(t *testing.T, args *TemplateArgs, name string) string {
 	t.Helper()
 	layout, err := ExecuteTemplateCIDataISO(args)
 	assert.NilError(t, err)
-	idx := slices.IndexFunc(layout, func(f iso9660util.Entry) bool { return f.Path == "lima.env" })
-	assert.Assert(t, idx >= 0, "lima.env not found in cidata layout")
+	idx := slices.IndexFunc(layout, func(f iso9660util.Entry) bool { return f.Path == name })
+	assert.Assert(t, idx >= 0, "%s not found in cidata layout", name)
 	b, err := io.ReadAll(layout[idx].Reader)
 	assert.NilError(t, err)
 	return string(b)
