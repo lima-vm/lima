@@ -9,9 +9,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -1173,4 +1175,64 @@ func TestFillDefaultMountLocationPrecedence(t *testing.T) {
 		}
 	}
 	assert.DeepEqual(t, got, []string{filepath.Join(limaHome, "from-override")})
+}
+
+func TestFieldsNotMergedByReflectionExist(t *testing.T) {
+	for _, path := range fieldsNotMergedByReflection {
+		typ := reflect.TypeFor[limatype.LimaYAML]()
+		for name := range strings.SplitSeq(path, ".") {
+			f, ok := typ.FieldByName(name)
+			assert.Assert(t, ok, "unknown field %q in fieldsNotMergedByReflection", path)
+			typ = f.Type
+		}
+	}
+}
+
+// TestFillDefaultFieldsNotMergedByReflection covers the entries of fieldsNotMergedByReflection
+// that are not covered by the other tests.
+//
+//nolint:staticcheck // CPUType and Rosetta are deprecated
+func TestFillDefaultFieldsNotMergedByReflection(t *testing.T) {
+	mounts := func(writable bool) []limatype.Mount {
+		return []limatype.Mount{{Location: "/src", MountPoint: new("/mnt"), Writable: new(writable)}}
+	}
+	y := limatype.LimaYAML{MinimumLimaVersion: new("2.0.0"), Mounts: mounts(true)}
+	d := limatype.LimaYAML{
+		Base:    limatype.BaseTemplates{{URL: "template:default"}},
+		CPUType: limatype.CPUType{limatype.X8664: "max"},
+		Rosetta: limatype.Rosetta{Enabled: new(true)},
+		Mounts:  mounts(false),
+	}
+	o := limatype.LimaYAML{MinimumLimaVersion: new("1.0.0")}
+	FillDefault(t.Context(), &y, &d, &o, "test.yaml", false)
+	assert.Equal(t, len(y.Base), 0)
+	assert.Equal(t, *y.MinimumLimaVersion, "2.0.0")
+	assert.Equal(t, len(y.CPUType), 0)
+	assert.Assert(t, y.Rosetta.Enabled == nil)
+	assert.Equal(t, len(y.Mounts), 1)
+	assert.Assert(t, *y.Mounts[0].Writable, "y must win over d")
+}
+
+func TestFillDefaultParamFromOverrideIsUsedInTemplates(t *testing.T) {
+	y := limatype.LimaYAML{
+		Param: map[string]string{"A": "y", "B": "y"},
+		Provision: []limatype.Provision{
+			{Mode: limatype.ProvisionModeSystem, Script: new("echo {{.Param.A}} {{.Param.B}} {{.Param.C}}")},
+		},
+	}
+	d := limatype.LimaYAML{Param: map[string]string{"A": "d", "C": "d"}}
+	o := limatype.LimaYAML{Param: map[string]string{"B": "o"}}
+	FillDefault(t.Context(), &y, &d, &o, "test.yaml", false)
+	assert.DeepEqual(t, map[string]string{"A": "y", "B": "o", "C": "d"}, y.Param)
+	assert.Equal(t, "echo y o d", *y.Provision[0].Script)
+}
+
+func TestFillDefaultCACertificatesAreUniquelyAppendedInOrder(t *testing.T) {
+	y := limatype.LimaYAML{CACertificates: limatype.CACertificates{Files: []string{"a", "b"}, Certs: []string{"y"}}}
+	d := limatype.LimaYAML{CACertificates: limatype.CACertificates{Files: []string{"b", "c"}, Certs: []string{"d"}}}
+	o := limatype.LimaYAML{CACertificates: limatype.CACertificates{Files: []string{"e", "a"}, Certs: []string{"o", "o"}}}
+	FillDefault(t.Context(), &y, &d, &o, "test.yaml", false)
+	// d, y, o order, as cloud-init names the certificate files by their position in the list
+	assert.DeepEqual(t, []string{"b", "c", "a", "e"}, y.CACertificates.Files)
+	assert.DeepEqual(t, []string{"d", "y", "o"}, y.CACertificates.Certs)
 }
