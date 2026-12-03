@@ -844,3 +844,29 @@ func TestValidateAudioInterfaceKeepsOtherErrors(t *testing.T) {
 	assert.ErrorContains(t, err, "field `images` must be set")
 	assert.ErrorContains(t, err, "field `audio.interface` must be `hda` or `virtio`; got `bogus-audio`")
 }
+
+func TestValidateGuestSocketPortForward(t *testing.T) {
+	// A guest socket rule has no guest port range, so the empty range that
+	// FillPortForwardDefaults leaves must not be rejected.
+	y, err := Load(t.Context(), []byte(`
+images: [{"location": "/"}]
+portForwards:
+- guestSocket: /run/app.sock
+  hostSocket: /tmp/app.sock
+  static: true
+`), "guest-socket.yaml")
+	assert.NilError(t, err)
+	assert.NilError(t, Validate(y, false))
+
+	// An explicitly set, out-of-range guest port range is still reported.
+	y, err = Load(t.Context(), []byte(`
+images: [{"location": "/"}]
+portForwards:
+- guestSocket: /run/app.sock
+  hostSocket: /tmp/app.sock
+  guestPortRange: [70000, 70000]
+`), "guest-socket-range.yaml")
+	assert.NilError(t, err)
+	err = Validate(y, false)
+	assert.ErrorContains(t, err, "field `portForwards[0].guestPortRange[0]` must be < 65536")
+}
