@@ -847,6 +847,10 @@ func TestValidateAudioInterfaceKeepsOtherErrors(t *testing.T) {
 
 func TestValidatePortForwardGuestSocket(t *testing.T) {
 	base := "images: [{\"location\": \"/\"}]\n"
+	hostSocket := "/tmp/host.sock"
+	if runtime.GOOS == "windows" {
+		hostSocket = `C:\host.sock`
+	}
 	tests := []struct {
 		name       string
 		yaml       string
@@ -854,16 +858,16 @@ func TestValidatePortForwardGuestSocket(t *testing.T) {
 	}{
 		{
 			name: "static guestSocket with defaulted guestPortRange ok",
-			yaml: base + "portForwards:\n  - guestSocket: /tmp/guest.sock\n    hostSocket: /tmp/host.sock\n    static: true\n",
+			yaml: fmt.Sprintf("%sportForwards:\n  - guestSocket: /tmp/guest.sock\n    hostSocket: %q\n    static: true\n", base, hostSocket),
 		},
 		{
 			name:       "guestSocket with explicit out-of-range guestPortRange rejected",
-			yaml:       base + "portForwards:\n  - guestSocket: /tmp/guest.sock\n    hostSocket: /tmp/host.sock\n    guestPortRange: [70000, 70000]\n",
+			yaml:       fmt.Sprintf("%sportForwards:\n  - guestSocket: /tmp/guest.sock\n    hostSocket: %q\n    guestPortRange: [70000, 70000]\n", base, hostSocket),
 			wantErrMsg: "must be < 65536",
 		},
 		{
 			name:       "guestSocket with partial zero guestPortRange rejected",
-			yaml:       base + "portForwards:\n  - guestSocket: /tmp/guest.sock\n    hostSocket: /tmp/host.sock\n    guestPortRange: [0, 8080]\n",
+			yaml:       fmt.Sprintf("%sportForwards:\n  - guestSocket: /tmp/guest.sock\n    hostSocket: %q\n    guestPortRange: [0, 8080]\n", base, hostSocket),
 			wantErrMsg: "must be set",
 		},
 	}
