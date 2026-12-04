@@ -6,6 +6,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -108,4 +109,67 @@ func TestDiskDeleteActionSuccessAndSingleFailure(t *testing.T) {
 	assert.ErrorContains(t, err, "locked1")
 	_, statErr := os.Stat(lockedDir)
 	assert.NilError(t, statErr, "locked disk directory should still exist")
+}
+
+func TestDiskUnlockActionBatchMixedSuccessAndFailure(t *testing.T) {
+	limaHome := t.TempDir()
+	t.Setenv("LIMA_HOME", limaHome)
+
+	// No lima.yaml, so store.Inspect fails and the disks count as safe to unlock.
+	ghostDir := filepath.Join(limaHome, "ghost")
+	assert.NilError(t, os.MkdirAll(ghostDir, 0o755))
+
+	ok1Dir := createTestDisk(t, "ok1", ghostDir)
+	ok2Dir := createTestDisk(t, "ok2", ghostDir)
+
+	// "../bad" fails identifier validation inside InspectDisk, which is the error
+	// that used to end the loop before the later disks were reached.
+	err := diskUnlockAction(newTestDiskUnlockCommand(t), []string{"ok1", "../bad", "ok2", "nonexistent"})
+	assert.Assert(t, err != nil, "diskUnlockAction should return accumulated errors")
+	assert.ErrorContains(t, err, "../bad")
+
+	for _, unlocked := range []string{ok1Dir, ok2Dir} {
+		_, statErr := os.Lstat(filepath.Join(unlocked, filenames.InUseBy))
+		assert.Assert(t, os.IsNotExist(statErr), "%s should have been unlocked", unlocked)
+	}
+}
+
+func TestDiskUnlockActionContinuesAfterUnlockFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a read-only directory does not stop os.Remove on Windows")
+	}
+	limaHome := t.TempDir()
+	t.Setenv("LIMA_HOME", limaHome)
+
+	ghostDir := filepath.Join(limaHome, "ghost")
+	assert.NilError(t, os.MkdirAll(ghostDir, 0o755))
+
+	ok1Dir := createTestDisk(t, "ok1", ghostDir)
+	badDir := createTestDisk(t, "bad", ghostDir)
+	ok2Dir := createTestDisk(t, "ok2", ghostDir)
+
+	// A read-only disk directory makes os.Remove of the in_use_by symlink fail while
+	// datadisk stays readable, so InspectDisk succeeds and Unlock is the step that errors.
+	assert.NilError(t, os.Chmod(badDir, 0o500))
+	t.Cleanup(func() {
+		_ = os.Chmod(badDir, 0o700)
+	})
+
+	err := diskUnlockAction(newTestDiskUnlockCommand(t), []string{"ok1", "bad", "ok2"})
+	assert.Assert(t, err != nil, "diskUnlockAction should return accumulated errors")
+	assert.ErrorContains(t, err, "bad")
+
+	for _, unlocked := range []string{ok1Dir, ok2Dir} {
+		_, statErr := os.Lstat(filepath.Join(unlocked, filenames.InUseBy))
+		assert.Assert(t, os.IsNotExist(statErr), "%s should have been unlocked", unlocked)
+	}
+	_, statErr := os.Lstat(filepath.Join(badDir, filenames.InUseBy))
+	assert.NilError(t, statErr, "the disk that failed to unlock should still be locked")
+}
+
+func newTestDiskUnlockCommand(t *testing.T) *cobra.Command {
+	t.Helper()
+	cmd := &cobra.Command{}
+	cmd.SetContext(t.Context())
+	return cmd
 }
