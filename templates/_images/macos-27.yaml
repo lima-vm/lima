@@ -2,9 +2,9 @@
 # (macOS users should have already accepted the agreements on their host machines)
 
 images:
-- location: "https://updates.cdn-apple.com/2026FallFCS/c9671975-52db-4fb5-9af2-00217169ba8d/UniversalMac_27.2_26B123_Restore.ipsw"
+- location: "https://updates.cdn-apple.com/2026FallFCS/c202a724-db7e-4d56-917b-110aa0226507/UniversalMac_27.2.1_26B131_Restore.ipsw"
   arch: "aarch64"
-  digest: "sha256:6613b34e8589db2202a01ec37a2648afb141ece13428175183f8f3e38438534f"
+  digest: "sha256:233e85a09887579d47d0b195e7db72be7f204261059c6946f719acf6b300814f"
 os: Darwin
 arch: aarch64
 # vz is the only supported VM type for macOS guests
