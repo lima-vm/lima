@@ -53,6 +53,8 @@ func (v *fakeView) emptyText() string { return "No " + v.name }
 
 func (*fakeView) selectRow(int) {}
 
+func (v *fakeView) fileActions() []action { return []action{{v.name + "-new", nil}} }
+
 func (v *fakeView) actions(row int) []action {
 	return []action{{v.name + "-action", func() { v.acted = append(v.acted, row) }}}
 }
@@ -199,7 +201,7 @@ func TestMenuBarKeys(t *testing.T) {
 	assert.Equal(t, s.openMenuName, "", "no menu is open at first")
 	assert.Assert(t, pressKey(s, tcell.KeyF9) == nil)
 	assert.Equal(t, s.openMenuName, "File")
-	assert.DeepEqual(t, menuItems(t, s), []string{"New...", "Open a template file...", "Exit"})
+	assert.DeepEqual(t, menuItems(t, s), []string{"A-new", "---", "Exit"})
 
 	pressMenuKey(s, tcell.KeyRight)
 	assert.Equal(t, s.openMenuName, "Edit")
@@ -510,7 +512,7 @@ func TestFmtFooter(t *testing.T) {
 }
 
 func TestPlaceholderViews(t *testing.T) {
-	for _, v := range []view{newDisksView(nil), newNetworksView(nil)} {
+	for _, v := range []view{newNetworksView(nil)} {
 		_, err := v.load(t.Context())
 		assert.NilError(t, err)
 		assert.Equal(t, len(v.rows()), 0)
@@ -551,4 +553,13 @@ func TestRunCreateShowsInstances(t *testing.T) {
 	// The app is not running, so it cannot be suspended; the view is switched anyway.
 	s.runCreate("a2", func() error { return nil })
 	assert.Equal(t, s.cur, 0)
+}
+
+func TestInstancesViewFileMenu(t *testing.T) {
+	s := &State{ctx: t.Context(), app: tview.NewApplication()}
+	var names []string
+	for _, a := range newInstancesView(s).fileActions() {
+		names = append(names, a.name)
+	}
+	assert.DeepEqual(t, names, []string{"New instance...", "Open a template file..."})
 }

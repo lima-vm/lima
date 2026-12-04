@@ -132,8 +132,14 @@ func (v *instancesView) confirmDelete(in *limatype.Instance) {
 	v.s.confirm(fmt.Sprintf("DELETE instance '%s'?\nThis cannot be undone.", in.Name), func() { v.s.execCmd("delete", in.Name) })
 }
 
+func (v *instancesView) fileActions() []action {
+	return []action{
+		{"New instance...", v.s.showCreateForm},
+		{"Open a template file...", v.s.showOpenTemplate},
+	}
+}
+
 // actions returns the items of the Edit menu: the actions for the selected instance.
-// Creating an instance is in the File menu.
 func (v *instancesView) actions(row int) []action {
 	if row < 0 {
 		return nil

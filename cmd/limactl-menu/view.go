@@ -26,6 +26,8 @@ type view interface {
 	emptyText() string
 	// selectRow is called when Enter is pressed on a row
 	selectRow(i int)
+	// fileActions returns the items of the File menu above Exit, such as New
+	fileActions() []action
 	// actions returns the items of the Edit menu
 	actions(row int) []action
 	// handleKey returns nil if it handled the key
@@ -47,6 +49,7 @@ func (*placeholderView) rows() []string                                     { re
 func (*placeholderView) rowKey(int) string                                  { return "" }
 func (v *placeholderView) emptyText() string                                { return v.message }
 func (*placeholderView) selectRow(int)                                      {}
+func (*placeholderView) fileActions() []action                              { return nil }
 func (*placeholderView) actions(int) []action                               { return nil }
 func (*placeholderView) handleKey(e *tcell.EventKey, _ int) *tcell.EventKey { return e }
 func (*placeholderView) footer() string                                     { return "" }
