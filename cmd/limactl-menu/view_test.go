@@ -456,7 +456,7 @@ func TestFmtFooter(t *testing.T) {
 }
 
 func TestPlaceholderViews(t *testing.T) {
-	for _, v := range []view{newDisksView(nil), newNetworksView(nil)} {
+	for _, v := range []view{newNetworksView(nil)} {
 		_, err := v.load(t.Context())
 		assert.NilError(t, err)
 		assert.Equal(t, len(v.rows()), 0)
