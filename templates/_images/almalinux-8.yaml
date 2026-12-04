@@ -1,18 +1,18 @@
 # NOTE: EL8-based distros are known not to work on M1 chips: https://github.com/lima-vm/lima/issues/841
 # EL9-based distros are known to work.
 images:
-- location: "https://repo.almalinux.org/almalinux/8.10/cloud/x86_64/images/AlmaLinux-8-GenericCloud-8.10-20261026.x86_64.qcow2"
+- location: "https://repo.almalinux.org/almalinux/8.10/cloud/x86_64/images/AlmaLinux-8-GenericCloud-8.10-20261123.x86_64.qcow2"
   arch: "x86_64"
-  digest: "sha256:e9e4e53fa4e9aef65ec6d16e80f1d18acbe1d1a44a47550f9095c4b1ca31f0d7"
-- location: "https://repo.almalinux.org/almalinux/8.10/cloud/aarch64/images/AlmaLinux-8-GenericCloud-8.10-20261026.aarch64.qcow2"
+  digest: "sha256:5c3f62b9649fd5649faaaa204c763d0ce671ba7a3012168f73a20df7a219d9c2"
+- location: "https://repo.almalinux.org/almalinux/8.10/cloud/aarch64/images/AlmaLinux-8-GenericCloud-8.10-20261123.aarch64.qcow2"
   arch: "aarch64"
-  digest: "sha256:8f43457a5743e41038670e1daab02ddb37c8ff425fdd8d69a5c52f3f883eafa9"
-- location: "https://repo.almalinux.org/almalinux/8.10/cloud/s390x/images/AlmaLinux-8-GenericCloud-8.10-20261026.s390x.qcow2"
+  digest: "sha256:6ba57ec8dca368820e949f8d1cb74ce397ba34c83d4cd6cd86ddcbef8a3d4399"
+- location: "https://repo.almalinux.org/almalinux/8.10/cloud/s390x/images/AlmaLinux-8-GenericCloud-8.10-20261123.s390x.qcow2"
   arch: "s390x"
-  digest: "sha256:570a1407be407aa1ea222ca4ad26034d21eefc86b7831cc38978ade0580891eb"
-- location: "https://repo.almalinux.org/almalinux/8.10/cloud/ppc64le/images/AlmaLinux-8-GenericCloud-8.10-20261026.ppc64le.qcow2"
+  digest: "sha256:71c1e6350e10f5ee692299c99cf0b0736e04f64c8229d087f67524f524634df5"
+- location: "https://repo.almalinux.org/almalinux/8.10/cloud/ppc64le/images/AlmaLinux-8-GenericCloud-8.10-20261123.ppc64le.qcow2"
   arch: "ppc64le"
-  digest: "sha256:8fa20984998aed7947cf0f0444eb89e0f630746c270c4bddcfee84cb6cfabf01"
+  digest: "sha256:59e13bfb8b59d000c1d75c744700f99647319fb666abd5003fca317905fb3525"
 # Fallback to the latest release image.
 # Hint: run `limactl prune` to invalidate the cache
 

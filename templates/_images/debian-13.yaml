@@ -1,21 +1,21 @@
 images:
 # Try to use release-yyyyMMdd image if available. Note that release-yyyyMMdd will be removed after several months.
 
-- location: "https://cloud.debian.org/images/cloud/trixie/20261103-2651/debian-13-genericcloud-amd64-20261103-2651.qcow2"
+- location: "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-genericcloud-amd64-20261130-2678.qcow2"
   arch: "x86_64"
-  digest: "sha512:d25999de0770d4cde1be72c299ba3ad94eac7ea8fd4d18f8cc86c69df69337e2e8a91d64465a9bfd8f2a78c566fcbcb0842eacc91c09efdef72d719d9f13b535"
+  digest: "sha512:f5bb8e84eb2b99de53f38b2cfaad68364bdcebace3007235c367678f03b628d18b09fc20ee214c25c85a6f3e6eb4cdb68fce9978337e8939ca1f35d76ecf8407"
   variant: "genericcloud"
-- location: "https://cloud.debian.org/images/cloud/trixie/20261103-2651/debian-13-genericcloud-arm64-20261103-2651.qcow2"
+- location: "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-genericcloud-arm64-20261130-2678.qcow2"
   arch: "aarch64"
-  digest: "sha512:5d3ecec46fd29605db4084388a1e2eb82fd19a80202898f962840ea73793261de721e505e3877c829ae86c37fdd2f6c205b0b3b1337a89d0d4b98d9081adc0c2"
+  digest: "sha512:8254d49dc756d25f7b0f4cf867eeef535882603734e8db258670da42e29cc58dc0c0b72792ae4be26a64aa75d9be80c608cba7e5928822f36394ea2b5ae7a050"
   variant: "genericcloud"
-- location: "https://cloud.debian.org/images/cloud/trixie/20261103-2651/debian-13-generic-ppc64el-20261103-2651.qcow2"
+- location: "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-generic-ppc64el-20261130-2678.qcow2"
   arch: "ppc64le"
-  digest: "sha512:5b47fffd72981c7bd07b579401625d777f3b94d5d87e9345f9d8f9cc3fa423fdf7faf0f932dfe50069c52a685f6870d0148efd06f8df49b17f1a32926011bfe4"
+  digest: "sha512:d70c94e569941745d521f9c7fa4381d06e8b6a4f5881b02e1578ffadc5d170dfe77890bcdd8c37ba6c8b2ea3819259340b477fb00e1ccda540bbff15527ab45c"
   variant: "generic"
-- location: "https://cloud.debian.org/images/cloud/trixie/20261103-2651/debian-13-generic-riscv64-20261103-2651.qcow2"
+- location: "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-generic-riscv64-20261130-2678.qcow2"
   arch: "riscv64"
-  digest: "sha512:31c77110cb310d8fd6f216f784e2679b50002de6fb0e10212e3823c77bada26f73d8c93e37ce9bfef8c012d9218d366da8098057c2f9e8bcff437fd84f33daa4"
+  digest: "sha512:b80ac7f9acfda5c388d1116c06e142bb85bb1757abf0d8db2760127130da8c6393ddfdb1b85a7a4e3071a72371b5643541e8f0b5aa89c307ba77f85b98395f59"
   variant: "generic"
 # Fallback to the latest release image.
 # Hint: run `limactl prune` to invalidate the cache
@@ -37,17 +37,17 @@ images:
   variant: "generic"
 
 # Try to use release-yyyyMMdd nocloud image if available.
-- location: "https://cloud.debian.org/images/cloud/trixie/20261103-2651/debian-13-nocloud-amd64-20261103-2651.qcow2"
+- location: "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-nocloud-amd64-20261130-2678.qcow2"
   arch: "x86_64"
-  digest: "sha512:6ab6c41b385c5e65d1f8e6631261dbc3be7ef35d820e9ad10fd34ca3e2ad2e4daa4549045ce482aa8a12d43e9a50a328a56cc6224bbd995261e33f2498c17516"
+  digest: "sha512:b2afdb141b26bb461a6bb7afe7f31c6f41cbb70fa7c2728cbb10160e77e2eb08693bc7effe1e90977ae2c7df6efcdbb5b5651e1309243fde5eb4495eb98f4c02"
   variant: "nocloud"
-- location: "https://cloud.debian.org/images/cloud/trixie/20261103-2651/debian-13-nocloud-arm64-20261103-2651.qcow2"
+- location: "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-nocloud-arm64-20261130-2678.qcow2"
   arch: "aarch64"
-  digest: "sha512:f99c23f0d4c18ba7512bae254a201b72dafe11ef0c69beac489a2daba4e128171ca5dcfcdc6d76c2b81a8aa17fc6da8ced2d0a3b9442c97358b3e99ed6668ca7"
+  digest: "sha512:c30b658bb3ed9268dba72d2c7004f9b64795d019f1c56c903ce7aade9ed9c054775400380d232ff5b45e7240e64b5553a8d126c9bfd6dcea9c5773e623119c56"
   variant: "nocloud"
-- location: "https://cloud.debian.org/images/cloud/trixie/20261103-2651/debian-13-nocloud-ppc64el-20261103-2651.qcow2"
+- location: "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-nocloud-ppc64el-20261130-2678.qcow2"
   arch: "ppc64le"
-  digest: "sha512:4736f3fbb9b820279c4dc94f4c91fc866ce381429ba6cabe6da765d12843ee476f4ef0ee3513e123f60923293e0afe901e48673893645c92c2b3907a5b9c182e"
+  digest: "sha512:754e58c5321257fb6406b1e521f3b98d4b7e559e006886d65135261259eba36208d28d98c32207fd7e7d14162283ecac95121c1aebe1b535352a1a3eddfebeab"
   variant: "nocloud"
 
 # Fallback nocloud images
