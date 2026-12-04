@@ -98,7 +98,7 @@ func (a *agent) collectEvent(ctx context.Context, st eventState) (*api.Event, ev
 	if err != nil {
 		ev.Errors = append(ev.Errors, err.Error())
 		ev.Time = timestamppb.Now()
-		return ev, newSt
+		return ev, st
 	}
 	ev.AddedLocalPorts, ev.RemovedLocalPorts = comparePorts(st.Ports, newSt.Ports)
 	ev.Time = timestamppb.Now()
@@ -111,24 +111,35 @@ func isEventEmpty(ev *api.Event) bool {
 	return reflect.DeepEqual(empty, ev)
 }
 
-func (a *agent) Events(ctx context.Context, ch chan *api.Event) {
+func (a *agent) Events(ctx context.Context, ch chan *api.Event, snapshot bool) {
 	defer close(ch)
 	tickerCh := a.ticker.Chan()
 
-	st, err := a.LoadEventState()
-	if err != nil {
-		logrus.Errorf("failed to load state: %v", err)
-	}
-	defer func() {
-		if err := a.SaveEventState(st); err != nil {
-			logrus.Errorf("failed to save state: %v", err)
+	var st eventState
+	if !snapshot {
+		var err error
+		st, err = a.LoadEventState()
+		if err != nil {
+			logrus.Errorf("failed to load state: %v", err)
 		}
-	}()
+		defer func() {
+			if err := a.SaveEventState(st); err != nil {
+				logrus.Errorf("failed to save state: %v", err)
+			}
+		}()
+	}
 	for {
 		var ev *api.Event
 		ev, st = a.collectEvent(ctx, st)
-		if !isEventEmpty(ev) {
-			ch <- ev
+		if snapshot || !isEventEmpty(ev) {
+			select {
+			case ch <- ev:
+			case <-ctx.Done():
+				return
+			}
+		}
+		if len(ev.Errors) == 0 {
+			snapshot = false
 		}
 		select {
 		case <-ctx.Done():

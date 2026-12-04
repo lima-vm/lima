@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/resolver"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -63,16 +64,34 @@ func (c *GuestAgentClient) Info(ctx context.Context) (*api.Info, error) {
 	return c.cli.GetInfo(ctx, &emptypb.Empty{})
 }
 
-func (c *GuestAgentClient) Events(ctx context.Context, eventCb func(response *api.Event) error) error {
+func (c *GuestAgentClient) Events(ctx context.Context, eventCb func(response *api.Event) error, snapshotCb func([]*api.IPPort) error) error {
+	if snapshotCb != nil {
+		ctx = metadata.AppendToOutgoingContext(ctx, api.PortSnapshotMetadata, "1")
+	}
 	events, err := c.cli.GetEvents(ctx, &emptypb.Empty{})
 	if err != nil {
 		return err
 	}
 
+	var snapshot bool
+	if snapshotCb != nil {
+		header, err := events.Header()
+		if err != nil {
+			return err
+		}
+		snapshot = len(header.Get(api.PortSnapshotMetadata)) != 0
+	}
 	for {
 		recv, err := events.Recv()
 		if err != nil {
 			return err
+		}
+		if snapshot && len(recv.Errors) == 0 {
+			if err := snapshotCb(recv.AddedLocalPorts); err != nil {
+				return err
+			}
+			snapshot = false
+			continue
 		}
 		if err := eventCb(recv); err != nil {
 			return err

@@ -936,7 +936,8 @@ func (a *HostAgent) watchGuestAgentEvents(ctx context.Context) {
 }
 
 func (a *HostAgent) addStaticPortForwardsFromList(ctx context.Context, staticPortForwards []limatype.PortForward) {
-	sshAddress, sshPort := a.sshAddressPort()
+	pf := a.portForwarder
+	pf.static = make(map[string]struct{})
 	for _, rule := range staticPortForwards {
 		if rule.GuestSocket == "" {
 			guest := &guestagentapi.IPPort{
@@ -947,8 +948,10 @@ func (a *HostAgent) addStaticPortForwardsFromList(ctx context.Context, staticPor
 			local, remote := a.portForwarder.forwardingAddresses(guest)
 			if local != "" {
 				logrus.Infof("Setting up static TCP forwarding from %s to %s", remote, local)
-				if err := forwardTCP(ctx, a.sshConfig, sshAddress, sshPort, local, remote, verbForward); err != nil {
+				if err := pf.attempt(ctx, forwardingPair{local, remote}, verbForward); err != nil {
 					logrus.WithError(err).Warnf("failed to set up static TCP forwarding %s -> %s", remote, local)
+				} else {
+					pf.static[local] = struct{}{}
 				}
 			}
 		}
@@ -1040,12 +1043,8 @@ func (a *HostAgent) processGuestAgentEvents(ctx context.Context, client *guestag
 		for _, f := range ev.Errors {
 			logrus.Warnf("received error from the guest: %#q", f)
 		}
-		// IPPort.Ip is under the guest's control and ends up in PortForwardEvent.GuestAddr,
-		// which limactl start/watch print to the terminal, so reject anything that is not an IP.
-		for _, f := range slices.Concat(ev.AddedLocalPorts, ev.RemovedLocalPorts) {
-			if net.ParseIP(f.Ip) == nil {
-				return fmt.Errorf("guest agent reported invalid IP %#q", f.Ip)
-			}
+		if err := validateGuestPorts(slices.Concat(ev.AddedLocalPorts, ev.RemovedLocalPorts)); err != nil {
+			return err
 		}
 		if useSSHPortForwarder() {
 			a.portForwarder.OnEvent(ctx, ev)
@@ -1056,13 +1055,36 @@ func (a *HostAgent) processGuestAgentEvents(ctx context.Context, client *guestag
 		return nil
 	}
 
-	if err := client.Events(ctx, onEvent); err != nil {
+	var snapshot func([]*guestagentapi.IPPort) error
+	if useSSHPortForwarder() {
+		snapshot = func(ports []*guestagentapi.IPPort) error {
+			if err := validateGuestPorts(ports); err != nil {
+				return err
+			}
+			master, _ := os.Stat(filepath.Join(a.instDir, filenames.SSHSock))
+			a.portForwarder.reconcile(ctx, master, ports)
+			return nil
+		}
+		defer a.portForwarder.disconnect()
+	}
+	if err := client.Events(ctx, onEvent, snapshot); err != nil {
 		if status.Code(err) == codes.Canceled {
 			return context.Canceled
 		}
 		return err
 	}
 	return io.EOF
+}
+
+func validateGuestPorts(ports []*guestagentapi.IPPort) error {
+	// IPPort.Ip is under the guest's control and ends up in PortForwardEvent.GuestAddr,
+	// which limactl start/watch print to the terminal, so reject anything that is not an IP.
+	for _, f := range ports {
+		if net.ParseIP(f.Ip) == nil {
+			return fmt.Errorf("guest agent reported invalid IP %#q", f.Ip)
+		}
+	}
+	return nil
 }
 
 const (

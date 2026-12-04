@@ -11,3 +11,6 @@ import (
 func (x *IPPort) HostString() string {
 	return net.JoinHostPort(x.Ip, strconv.Itoa(int(x.Port)))
 }
+
+// PortSnapshotMetadata negotiates an initial port snapshot on the events stream.
+const PortSnapshotMetadata = "lima-port-snapshot"
