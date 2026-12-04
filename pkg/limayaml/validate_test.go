@@ -844,3 +844,39 @@ func TestValidateAudioInterfaceKeepsOtherErrors(t *testing.T) {
 	assert.ErrorContains(t, err, "field `images` must be set")
 	assert.ErrorContains(t, err, "field `audio.interface` must be `hda` or `virtio`; got `bogus-audio`")
 }
+
+func TestValidatePortForwardGuestSocket(t *testing.T) {
+	base := "images: [{\"location\": \"/\"}]\n"
+	tests := []struct {
+		name       string
+		yaml       string
+		wantErrMsg string
+	}{
+		{
+			name: "static guestSocket with defaulted guestPortRange ok",
+			yaml: base + "portForwards:\n  - guestSocket: /tmp/guest.sock\n    hostSocket: /tmp/host.sock\n    static: true\n",
+		},
+		{
+			name:       "guestSocket with explicit out-of-range guestPortRange rejected",
+			yaml:       base + "portForwards:\n  - guestSocket: /tmp/guest.sock\n    hostSocket: /tmp/host.sock\n    guestPortRange: [70000, 70000]\n",
+			wantErrMsg: "must be < 65536",
+		},
+		{
+			name:       "guestSocket with partial zero guestPortRange rejected",
+			yaml:       base + "portForwards:\n  - guestSocket: /tmp/guest.sock\n    hostSocket: /tmp/host.sock\n    guestPortRange: [0, 8080]\n",
+			wantErrMsg: "must be set",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			y, err := Load(t.Context(), []byte(tt.yaml), "template.yaml")
+			assert.NilError(t, err)
+			err = Validate(y, false)
+			if tt.wantErrMsg == "" {
+				assert.NilError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tt.wantErrMsg)
+			}
+		})
+	}
+}
