@@ -156,7 +156,7 @@ This page documents the environment variables used in Lima.
 
 ### `LIMA_USERNET_RESOLVE_IP_ADDRESS_TIMEOUT`
 
-- **Description**: Specifies the timeout duration for resolving the IP address in usernet.
+- **Description**: Specifies the timeout in minutes for resolving the IP address in usernet.
 - **Default**: 2 minutes
 - **Usage**:
   ```sh
