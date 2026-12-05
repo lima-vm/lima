@@ -28,7 +28,7 @@ type mount struct {
 // ssh.exe then eats, leaving the server a path it cannot resolve. Both server
 // flavors accept the native form. The server is empty for the builtin driver,
 // which sshocker serves in-process, and when the toolchain ships none.
-func mountPathAndSftpServer(ctx context.Context, sshExe sshutil.SSHExe, driver, location string) (resolvedLocation, sftpServerBinary string) {
+func mountPathAndSftpServer(ctx context.Context, sshExe sshutil.SSHExe, driver limatype.SFTPDriver, location string) (resolvedLocation, sftpServerBinary string) {
 	resolvedLocation = filepath.ToSlash(location)
 	if driver == limatype.SFTPDriverBuiltin {
 		return resolvedLocation, ""
@@ -83,7 +83,7 @@ func (a *HostAgent) setupMount(ctx context.Context, m limatype.Mount) (*mount, e
 	// modifying HostAgent's sshConfig
 	sshConfig := *a.sshConfig
 	rsf := &reversesshfs.ReverseSSHFS{
-		Driver:                  *m.SSHFS.SFTPDriver,
+		Driver:                  reversesshfs.Driver(*m.SSHFS.SFTPDriver),
 		OpensshSftpServerBinary: sftpServerBinary,
 		SSHConfig:               &sshConfig,
 		LocalPath:               resolvedLocation,

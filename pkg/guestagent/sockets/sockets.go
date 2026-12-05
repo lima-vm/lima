@@ -7,7 +7,7 @@ import (
 	"net"
 )
 
-type Kind = string
+type Kind string
 
 const (
 	TCP  Kind = "tcp"

@@ -207,11 +207,11 @@ func fmtHeader() string {
 }
 
 func fmtInst(in *limatype.Instance) string {
-	icon := map[string]string{
-		"Running":    "[green]●[-]",
-		"Stopped":    "[red]●[-]",
-		"Broken":     "[yellow]●[-]",
-		"Installing": "[blue]◐[-]",
+	icon := map[limatype.Status]string{
+		limatype.StatusRunning:    "[green]●[-]",
+		limatype.StatusStopped:    "[red]●[-]",
+		limatype.StatusBroken:     "[yellow]●[-]",
+		limatype.StatusInstalling: "[blue]◐[-]",
 	}[in.Status]
 	if icon == "" {
 		icon = "[gray]○[-]"
@@ -465,7 +465,7 @@ Disk:         %s
 SSH Port:     %d
 SSH Address:  %s
 Protected:    %s
-Lima Version: %s`, statusTag(in.Status), in.Hostname, in.VMType, in.Arch, in.CPUs, units.BytesSize(float64(in.Memory)), units.BytesSize(float64(in.Disk)), in.SSHLocalPort, in.SSHAddress, prot, in.LimaVersion)
+Lima Version: %s`, statusTag(string(in.Status)), in.Hostname, in.VMType, in.Arch, in.CPUs, units.BytesSize(float64(in.Memory)), units.BytesSize(float64(in.Disk)), in.SSHLocalPort, in.SSHAddress, prot, in.LimaVersion)
 
 	if len(in.Errors) > 0 {
 		b.WriteString("\n\nErrors:\n")

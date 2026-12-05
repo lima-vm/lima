@@ -12,7 +12,7 @@ import (
 )
 
 // FormatT specifies the format type.
-type FormatT = string
+type FormatT string
 
 const (
 	// FormatCmd prints the full ssh command line.
