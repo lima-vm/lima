@@ -1,7 +1,7 @@
-name: 'windows plain smoke test'
+name: 'windows native smoke test'
 description: >
   Runs Lima's create / start / shell / copy / stop / delete cycle against a
-  given template on a plain Windows host, and dumps the instance logs on
+  given template on a native Windows host, and dumps the instance logs on
   failure.
 inputs:
   template:

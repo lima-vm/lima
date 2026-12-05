@@ -4,6 +4,7 @@
 package hcs
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -144,6 +145,7 @@ func TestConfigure(t *testing.T) {
 		assert.Equal(t, *inst.Config.MountType, limatype.REVSSHFS)
 		assert.Equal(t, l.Instance, inst)
 		assert.Equal(t, l.SSHLocalPort, inst.SSHLocalPort)
+		assert.Equal(t, l.vSockPort, 0)
 	})
 
 	t.Run("keeps the values that are already set", func(t *testing.T) {
@@ -227,6 +229,8 @@ func TestCreateDisk(t *testing.T) {
 	diskSize := "1GiB"
 	l.Instance = newTestInstance(t, &limatype.LimaYAML{Disk: &diskSize})
 
+	assert.Equal(t, l.vSockPort, 0)
+
 	diskPath := filepath.Join(l.Instance.Dir, filenames.Disk)
 	const content = "not a real disk"
 	assert.NilError(t, os.WriteFile(diskPath, []byte(content), 0o600))
@@ -237,7 +241,11 @@ func TestCreateDisk(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, st.Size(), int64(len(content)))
 
+	vSockPort := l.vSockPort
+	assert.Assert(t, vSockPort != 0)
+
 	assert.NilError(t, l.CreateDisk(t.Context()))
+	assert.Equal(t, l.vSockPort, vSockPort)
 }
 
 func TestGuestAgentIsForwardedByHostAgent(t *testing.T) {
@@ -250,9 +258,101 @@ func TestGuestAgentIsForwardedByHostAgent(t *testing.T) {
 	assert.Equal(t, addr, "")
 }
 
+func TestGuestAgentOverVsock(t *testing.T) {
+	arch := limatype.NewArch(runtime.GOARCH)
+	diskSize := "1GiB"
+	inst := newTestInstance(t, &limatype.LimaYAML{
+		Arch:  &arch,
+		Plain: new(false),
+		Disk:  &diskSize,
+	})
+
+	l := New()
+	_, err := l.Configure(t.Context(), inst)
+	assert.NilError(t, err)
+
+	assert.Equal(t, l.vSockPort, 0)
+
+	diskPath := filepath.Join(inst.Dir, filenames.Disk)
+	assert.NilError(t, os.WriteFile(diskPath, []byte("not a real disk"), 0o600))
+
+	assert.NilError(t, l.CreateDisk(t.Context()))
+
+	// HCS reserves a VSOCK port and provides the guest agent connection itself.
+	assert.Assert(t, l.vSockPort != 0)
+	assert.Equal(t, l.ForwardGuestAgent(t.Context()), false)
+	assert.Equal(t, l.Info(t.Context()).VsockPort, l.vSockPort)
+
+	// Without a running compute system the runtime ID cannot be read, so the
+	// dial must fail with an error rather than reporting a bogus success.
+	conn, addr, err := l.GuestAgentConn(t.Context())
+	assert.Assert(t, err != nil)
+	assert.Assert(t, conn == nil)
+	assert.Equal(t, addr, "")
+}
+
+func TestCreateDiskPlainModeUsesVsock(t *testing.T) {
+	arch := limatype.NewArch(runtime.GOARCH)
+	diskSize := "1GiB"
+	inst := newTestInstance(t, &limatype.LimaYAML{
+		Arch:  &arch,
+		Plain: new(true),
+		Disk:  &diskSize,
+	})
+
+	l := New()
+	_, err := l.Configure(t.Context(), inst)
+	assert.NilError(t, err)
+
+	assert.Equal(t, l.vSockPort, 0)
+
+	diskPath := filepath.Join(inst.Dir, filenames.Disk)
+	assert.NilError(t, os.WriteFile(diskPath, []byte("not a real disk"), 0o600))
+
+	assert.NilError(t, l.CreateDisk(t.Context()))
+
+	assert.Assert(t, l.vSockPort != 0)
+	assert.Equal(t, l.ForwardGuestAgent(t.Context()), false)
+}
+
 func TestStopBeforeStart(t *testing.T) {
 	l := New()
 	l.Instance = newTestInstance(t, &limatype.LimaYAML{})
 
 	assert.NilError(t, l.Stop(t.Context()))
+}
+
+func TestOperationsWithoutVSockPort(t *testing.T) {
+	arch := limatype.NewArch(runtime.GOARCH)
+	diskSize := "1GiB"
+	inst := newTestInstance(t, &limatype.LimaYAML{
+		Arch: &arch,
+		Disk: &diskSize,
+	})
+
+	l := New()
+	l.vsockPortAllocator = func() (int, error) {
+		return 0, errors.New("simulated VSOCK allocation failure")
+	}
+
+	_, err := l.Configure(t.Context(), inst)
+	assert.NilError(t, err)
+
+	assert.NilError(t, l.Validate(t.Context()))
+
+	info := l.Info(t.Context())
+	assert.Equal(t, info.VsockPort, 0)
+
+	assert.Equal(t, l.ForwardGuestAgent(t.Context()), true)
+
+	conn, addr, err := l.GuestAgentConn(t.Context())
+	assert.NilError(t, err)
+	assert.Assert(t, conn == nil)
+	assert.Equal(t, addr, "")
+
+	assert.NilError(t, l.Delete(t.Context()))
+
+	err = l.CreateDisk(t.Context())
+	assert.ErrorContains(t, err, "simulated VSOCK allocation failure")
+	assert.Equal(t, l.vSockPort, 0)
 }

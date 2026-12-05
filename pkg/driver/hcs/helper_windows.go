@@ -16,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/Microsoft/go-winio"
 	"github.com/Microsoft/hcsshim/hcn"
 	"github.com/sirupsen/logrus"
 
@@ -37,46 +38,102 @@ const (
 
 type computeSystemProperties struct {
 	State string `json:"State"`
+	// RuntimeId is the Hyper-V VM GUID. It is the VM identifier used to
+	// address the guest over an HvSocket (VSOCK) connection from the host.
+	RuntimeID string `json:"RuntimeId,omitempty"`
 }
 
 var errNotFound = errors.New("not found")
 
-// getComputeSystemState obtains compute system properties.
-func getComputeSystemState(ctx context.Context, id string) (string, error) {
+// getComputeSystemProperties obtains the properties of a compute system.
+func getComputeSystemProperties(ctx context.Context, id string) (*computeSystemProperties, error) {
 	system, err := hcsOpenComputeSystem(ctx, id, syscall.GENERIC_ALL)
 	if err != nil {
-		return "", errNotFound
+		return nil, errNotFound
 	}
 	defer hcsCloseComputeSystem(system)
 
 	op, err := hcsCreateOperation()
 	if err != nil {
-		return "", fmt.Errorf("failed to create an HCS operation: %w", err)
+		return nil, fmt.Errorf("failed to create an HCS operation: %w", err)
 	}
 	defer hcsCloseOperation(op)
 
 	if err := hcsGetComputeSystemProperties(ctx, system, op, "{}"); err != nil {
-		return "", fmt.Errorf("failed to get compute system properties: %w", err)
+		return nil, fmt.Errorf("failed to get compute system properties: %w", err)
 	}
 
 	result, err := hcsWait(op, "hcsGetComputeSystemProperties", nil)
 	if err != nil {
-		return "", fmt.Errorf("failed to get compute system properties: %w (result=%s)", err, result)
+		return nil, fmt.Errorf("failed to get compute system properties: %w (result=%s)", err, result)
 	}
 
 	var properties computeSystemProperties
 	if err := json.Unmarshal([]byte(result), &properties); err != nil {
-		return "", fmt.Errorf("failed to decode compute system properties: %w", err)
+		return nil, fmt.Errorf("failed to decode compute system properties: %w", err)
 	}
 
+	return &properties, nil
+}
+
+// getComputeSystemState obtains the state of a compute system.
+func getComputeSystemState(ctx context.Context, id string) (string, error) {
+	properties, err := getComputeSystemProperties(ctx, id)
+	if err != nil {
+		return "", err
+	}
 	return properties.State, nil
 }
 
 // buildVMConfig returns the HCS compute system configuration document.
+// When vsockPort is non-zero, an HvSocket service is added to the VM device
+// configuration so the host can reach the guest agent over VSOCK. A zero
+// value leaves the configuration without any HvSocket device.
 func buildVMConfig(
 	diskPath, isoPath, endpointID, macAddress, serialPipe string,
-	cpus int, memoryMiB int64,
+	cpus int, memoryMiB int64, vsockPort int,
 ) (string, error) {
+	devices := map[string]any{
+		"Scsi": map[string]any{
+			"Primary disk": map[string]any{
+				"Attachments": map[string]any{
+					"0": map[string]any{
+						"Type": "VirtualDisk",
+						"Path": diskPath,
+					},
+				},
+			},
+			"cidata": map[string]any{
+				"Attachments": map[string]any{
+					"0": map[string]any{
+						"Type": "Iso",
+						"Path": isoPath,
+					},
+				},
+			},
+		},
+		"ComPorts": map[string]any{
+			"0": map[string]any{
+				"NamedPipe": serialPipe,
+			},
+		},
+		"NetworkAdapters": map[string]any{
+			endpointID: map[string]any{
+				"EndpointId": endpointID,
+				"MacAddress": macAddress,
+			},
+		},
+	}
+	if vsockPort > 0 {
+		devices["HvSocket"] = map[string]any{
+			"HvSocketConfig": map[string]any{
+				"ServiceTable": map[string]any{
+					winio.VsockServiceID(uint32(vsockPort)).String(): map[string]any{},
+				},
+			},
+		}
+	}
+
 	config := map[string]any{
 		"SchemaVersion": map[string]any{
 			"Major": 2,
@@ -104,37 +161,7 @@ func buildVMConfig(
 					"Count": cpus,
 				},
 			},
-			"Devices": map[string]any{
-				"Scsi": map[string]any{
-					"Primary disk": map[string]any{
-						"Attachments": map[string]any{
-							"0": map[string]any{
-								"Type": "VirtualDisk",
-								"Path": diskPath,
-							},
-						},
-					},
-					"cidata": map[string]any{
-						"Attachments": map[string]any{
-							"0": map[string]any{
-								"Type": "Iso",
-								"Path": isoPath,
-							},
-						},
-					},
-				},
-				"ComPorts": map[string]any{
-					"0": map[string]any{
-						"NamedPipe": serialPipe,
-					},
-				},
-				"NetworkAdapters": map[string]any{
-					endpointID: map[string]any{
-						"EndpointId": endpointID,
-						"MacAddress": macAddress,
-					},
-				},
-			},
+			"Devices": devices,
 		},
 	}
 
