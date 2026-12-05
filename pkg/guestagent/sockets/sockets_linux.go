@@ -78,16 +78,16 @@ func parseMessages(msgs []netlink.Message, proto int) ([]Socket, error) {
 		}
 
 		// proto name + possible 6 suffix
-		pname := "tcp"
+		kind := TCP
 		if proto == unix.IPPROTO_UDP {
-			pname = "udp"
+			kind = UDP
 		}
 		if family == unix.AF_INET6 {
-			pname += "6"
+			kind += "6"
 		}
 
 		newSocket := Socket{
-			Kind:  pname,
+			Kind:  kind,
 			IP:    localIP,
 			Port:  sport,
 			State: state,

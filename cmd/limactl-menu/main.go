@@ -207,11 +207,11 @@ func fmtHeader() string {
 }
 
 func fmtInst(in *limatype.Instance) string {
-	icon := map[string]string{
-		"Running":    "[green]●[-]",
-		"Stopped":    "[red]●[-]",
-		"Broken":     "[yellow]●[-]",
-		"Installing": "[blue]◐[-]",
+	icon := map[limatype.Status]string{
+		limatype.StatusRunning:    "[green]●[-]",
+		limatype.StatusStopped:    "[red]●[-]",
+		limatype.StatusBroken:     "[yellow]●[-]",
+		limatype.StatusInstalling: "[blue]◐[-]",
 	}[in.Status]
 	if icon == "" {
 		icon = "[gray]○[-]"
@@ -649,11 +649,11 @@ func listInstances(ctx context.Context, limactl string) ([]*limatype.Instance, e
 	return res, nil
 }
 
-func statusTag(st string) string {
-	return map[string]string{
-		"Running":    "[green]RUNNING[-]",
-		"Stopped":    "[red]STOPPED[-]",
-		"Broken":     "[yellow]BROKEN[-]",
-		"Installing": "[blue]INSTALLING[-]",
+func statusTag(st limatype.Status) string {
+	return map[limatype.Status]string{
+		limatype.StatusRunning:    "[green]RUNNING[-]",
+		limatype.StatusStopped:    "[red]STOPPED[-]",
+		limatype.StatusBroken:     "[yellow]BROKEN[-]",
+		limatype.StatusInstalling: "[blue]INSTALLING[-]",
 	}[st]
 }
