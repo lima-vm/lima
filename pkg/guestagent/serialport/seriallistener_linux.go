@@ -20,7 +20,7 @@ type SerialListener struct {
 func Listen(serialDevice string) (net.Listener, error) {
 	c, err := DialSerial(serialDevice)
 	if err != nil {
-		return nil, &net.OpError{Op: "dial", Net: "virtio", Source: c.LocalAddr(), Addr: nil, Err: err}
+		return nil, &net.OpError{Op: "dial", Net: "virtio", Source: &net.UnixAddr{Name: "virtio-port:" + serialDevice, Net: "virtio"}, Addr: nil, Err: err}
 	}
 
 	return netutil.LimitListener(&SerialListener{conn: c}, 1), nil
@@ -45,7 +45,7 @@ func (ln *SerialListener) Close() error {
 	ln.mu.Lock()
 	defer ln.mu.Unlock()
 
-	if !ln.ok() {
+	if ln == nil || ln.conn == nil {
 		return syscall.EINVAL
 	}
 
@@ -53,6 +53,10 @@ func (ln *SerialListener) Close() error {
 		return nil
 	}
 	ln.closed = true
+
+	if ln.conn.port != nil {
+		return ln.conn.port.Close()
+	}
 
 	return nil
 }
