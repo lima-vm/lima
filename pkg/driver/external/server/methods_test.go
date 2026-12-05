@@ -5,10 +5,23 @@ package server
 
 import (
 	"net"
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"gotest.tools/v3/assert"
 )
+
+func newGuestAgentSocketPath(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "lima-ga-")
+	assert.NilError(t, err)
+	t.Cleanup(func() {
+		_ = os.RemoveAll(dir)
+	})
+	return filepath.Join(dir, "ga.sock")
+}
 
 func TestListenGuestAgentProxy(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -16,28 +29,21 @@ func TestListenGuestAgentProxy(t *testing.T) {
 	}
 
 	t.Run("missing socket", func(t *testing.T) {
-		socketPath := filepath.Join(t.TempDir(), "ga.sock")
+		socketPath := newGuestAgentSocketPath(t)
 		listener, err := listenGuestAgentProxy(t.Context(), socketPath)
-		if err != nil {
-			t.Fatalf("listen with no existing socket: %v", err)
-		}
-		_ = listener.Close()
+		assert.NilError(t, err)
+		assert.NilError(t, listener.Close())
 	})
 
 	t.Run("stale socket", func(t *testing.T) {
-		socketPath := filepath.Join(t.TempDir(), "ga.sock")
-		staleListener, err := net.Listen("unix", socketPath)
-		if err != nil {
-			t.Fatalf("create stale socket: %v", err)
-		}
-		if err := staleListener.Close(); err != nil {
-			t.Fatalf("close stale listener: %v", err)
-		}
+		socketPath := newGuestAgentSocketPath(t)
+		var lc net.ListenConfig
+		staleListener, err := lc.Listen(t.Context(), "unix", socketPath)
+		assert.NilError(t, err)
+		assert.NilError(t, staleListener.Close())
 
 		listener, err := listenGuestAgentProxy(t.Context(), socketPath)
-		if err != nil {
-			t.Fatalf("listen after removing stale socket: %v", err)
-		}
-		_ = listener.Close()
+		assert.NilError(t, err)
+		assert.NilError(t, listener.Close())
 	})
 }
