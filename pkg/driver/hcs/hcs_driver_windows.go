@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Microsoft/go-winio"
+	"github.com/Microsoft/go-winio/pkg/guid"
 	"github.com/Microsoft/hcsshim/hcn"
 	"github.com/docker/go-units"
 	"github.com/lima-vm/go-qcow2reader/image/qcow2"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/lima-vm/lima/v2/pkg/driver"
 	"github.com/lima-vm/lima/v2/pkg/driverutil"
+	"github.com/lima-vm/lima/v2/pkg/freeport"
 	"github.com/lima-vm/lima/v2/pkg/iso9660util"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
@@ -78,7 +80,6 @@ type LimaHcsDriver struct {
 
 	SSHLocalPort int
 	vSockPort    int
-	virtioPort   string
 
 	system         hcsSystem
 	serialListener net.Listener
@@ -102,6 +103,12 @@ func (l *LimaHcsDriver) Configure(ctx context.Context, inst *limatype.Instance) 
 	if err := validateConfig(ctx, cfg); err != nil {
 		return nil, err
 	}
+
+	port, err := freeport.VSock()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get a free VSOCK port: %w", err)
+	}
+	l.vSockPort = port
 
 	l.Instance = inst
 	l.SSHLocalPort = inst.SSHLocalPort
@@ -148,7 +155,11 @@ func validateConfig(_ context.Context, cfg *limatype.LimaYAML) error {
 	if cfg.VMType != nil {
 		if cfg.Mounts != nil {
 			for i, mount := range cfg.Mounts {
-				if unknown := reflectutil.UnknownNonEmptyFields(mount); len(unknown) > 0 {
+				if unknown := reflectutil.UnknownNonEmptyFields(mount, "Location",
+					"MountPoint",
+					"Writable",
+					"SSHFS",
+				); len(unknown) > 0 {
 					logrus.Warnf("Ignoring: vmType %s: mounts[%d]: %+v", *cfg.VMType, i, unknown)
 				}
 			}
@@ -266,7 +277,7 @@ func (l *LimaHcsDriver) Start(ctx context.Context) (chan error, error) {
 	if err != nil {
 		return nil, err
 	}
-	config, err := buildVMConfig(diskPath, isoPath, endpoint.Id, endpoint.MacAddress, pipeName, *inst.Config.CPUs, memBytes>>20)
+	config, err := buildVMConfig(diskPath, isoPath, endpoint.Id, endpoint.MacAddress, pipeName, *inst.Config.CPUs, memBytes>>20, l.vSockPort)
 	if err != nil {
 		return nil, err
 	}
@@ -342,11 +353,42 @@ func (l *LimaHcsDriver) Stop(ctx context.Context) error {
 	return nil
 }
 
-// GuestAgentConn returns the guest agent connection, or nil (if forwarded by ssh).
-// As of 08-01-2024, github.com/mdlayher/vsock does not natively support vsock on
-// Windows, so use the winio library to create the connection.
-func (l *LimaHcsDriver) GuestAgentConn(_ context.Context) (net.Conn, string, error) {
-	return nil, "", nil
+// GuestAgentConn returns a direct connection to the guest agent over VSOCK,
+// or nil if the driver has no VSOCK port configured.
+// HCS exposes the guest agent through an HvSocket service, addressed using
+// the guest's runtime ID. The mdlayher/vsock package does not natively
+// support VSOCK on Windows, so the winio library is used instead.
+func (l *LimaHcsDriver) GuestAgentConn(ctx context.Context) (net.Conn, string, error) {
+	// No VSOCK port means the driver has no direct guest agent transport.
+	// Let the host agent fall back to its forwarding path.
+	if l.vSockPort == 0 {
+		return nil, "", nil
+	}
+	if l.Instance == nil {
+		return nil, "", errors.New("the HCS driver is not configured with an instance")
+	}
+
+	properties, err := getComputeSystemProperties(ctx, "lima-"+l.Instance.Name)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to get the runtime ID of the compute system: %w", err)
+	}
+	runtimeID, err := guid.FromString(properties.RuntimeID)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to parse the compute system runtime ID %#q: %w", properties.RuntimeID, err)
+	}
+
+	sockAddr := &winio.HvsockAddr{
+		VMID:      runtimeID,
+		ServiceID: winio.VsockServiceID(uint32(l.vSockPort)),
+	}
+	conn, err := winio.Dial(ctx, sockAddr)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to dial the guest agent over vsock: %w", err)
+	}
+
+	logrus.Debugf("HCS guest agent connected over VSOCK (port %d)", l.vSockPort)
+
+	return conn, "vsock", nil
 }
 
 func (l *LimaHcsDriver) Info(_ context.Context) driver.Info {
@@ -355,7 +397,6 @@ func (l *LimaHcsDriver) Info(_ context.Context) driver.Info {
 	if l.Instance != nil {
 		info.InstanceDir = l.Instance.Dir
 	}
-	info.VirtioPort = l.virtioPort
 	info.VsockPort = l.vSockPort
 
 	info.Features = driver.DriverFeatures{
@@ -442,8 +483,8 @@ func (l *LimaHcsDriver) ListSnapshots(_ context.Context) ([]driver.Snapshot, err
 }
 
 func (l *LimaHcsDriver) ForwardGuestAgent(_ context.Context) bool {
-	// If driver is not providing, use host agent
-	return l.vSockPort == 0 && l.virtioPort == ""
+	// ForwardGuestAgent reports whether the host agent should forward the guest agent socket.
+	return l.vSockPort == 0
 }
 
 func (l *LimaHcsDriver) AdditionalSetupForSSH(_ context.Context) error {

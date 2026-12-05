@@ -221,7 +221,7 @@ jobs:
         $env:LIMACTL_CREATE_ARGS = '--vm-type=qemu'
         bash.exe -c "./hack/bats/lib/bats-core/bin/bats --timing ./hack/bats/tests/port-forwarding.bats"
 
-  windows-plain-smoke:
+  windows-native-smoke:
     # Smoke test of Lima's drivers on a host with only what a default
     # Windows 10/11 install ships (native OpenSSH, wsl.exe, tar). If a step
     # ever needs MSYS2 or Git for Windows back to pass, Lima has gained a new
@@ -277,7 +277,7 @@ jobs:
         $qemu = Get-Command qemu-system-x86_64 -ErrorAction SilentlyContinue
         if ($qemu) { throw "QEMU is on PATH: $($qemu.Source)" }
     - uses: $/.github/actions/windows_plain_build
-    - uses: $/.github/actions/windows_plain_smoke_test
+    - uses: $/.github/actions/windows_native_smoke_test
       with:
         template: ${{ matrix.template }}
         vm-type: ${{ matrix.vm-type }}
