@@ -144,6 +144,7 @@ func TestConfigure(t *testing.T) {
 		assert.Equal(t, *inst.Config.MountType, limatype.REVSSHFS)
 		assert.Equal(t, l.Instance, inst)
 		assert.Equal(t, l.SSHLocalPort, inst.SSHLocalPort)
+		assert.Assert(t, l.vSockPort != 0)
 	})
 
 	t.Run("keeps the values that are already set", func(t *testing.T) {
@@ -250,9 +251,59 @@ func TestGuestAgentIsForwardedByHostAgent(t *testing.T) {
 	assert.Equal(t, addr, "")
 }
 
+func TestGuestAgentOverVsock(t *testing.T) {
+	arch := limatype.NewArch(runtime.GOARCH)
+	inst := newTestInstance(t, &limatype.LimaYAML{
+		Arch:  &arch,
+		Plain: new(false),
+	})
+
+	l := New()
+	_, err := l.Configure(t.Context(), inst)
+	assert.NilError(t, err)
+
+	// HCS reserves a VSOCK port and provides the guest agent connection itself.
+	assert.Assert(t, l.vSockPort != 0)
+	assert.Equal(t, l.ForwardGuestAgent(t.Context()), false)
+	assert.Equal(t, l.Info(t.Context()).VsockPort, l.vSockPort)
+
+	// Without a running compute system the runtime ID cannot be read, so the
+	// dial must fail with an error rather than reporting a bogus success.
+	conn, addr, err := l.GuestAgentConn(t.Context())
+	assert.Assert(t, err != nil)
+	assert.Assert(t, conn == nil)
+	assert.Equal(t, addr, "")
+}
+
+func TestConfigurePlainModeUsesVsock(t *testing.T) {
+	arch := limatype.NewArch(runtime.GOARCH)
+	inst := newTestInstance(t, &limatype.LimaYAML{
+		Arch:  &arch,
+		Plain: new(true),
+	})
+
+	l := New()
+	_, err := l.Configure(t.Context(), inst)
+	assert.NilError(t, err)
+
+	assert.Assert(t, l.vSockPort != 0)
+	assert.Equal(t, l.ForwardGuestAgent(t.Context()), false)
+}
+
 func TestStopBeforeStart(t *testing.T) {
 	l := New()
 	l.Instance = newTestInstance(t, &limatype.LimaYAML{})
 
 	assert.NilError(t, l.Stop(t.Context()))
+}
+
+func TestGuestAgentConnWithoutInstance(t *testing.T) {
+	l := New()
+	l.vSockPort = 1234
+
+	conn, addr, err := l.GuestAgentConn(t.Context())
+
+	assert.ErrorContains(t, err, "not configured with an instance")
+	assert.Assert(t, conn == nil)
+	assert.Equal(t, addr, "")
 }

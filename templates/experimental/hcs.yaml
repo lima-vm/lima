@@ -7,7 +7,7 @@ images:
   arch: "x86_64"
   digest: "sha256:117816726abbdefc5ef3e38902e81a76f1c76c3610e709999d0885f9d5d9b477"
 
-plain: true
+plain: false
 
 dns:
 - 8.8.8.8
