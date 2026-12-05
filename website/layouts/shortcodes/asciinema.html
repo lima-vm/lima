@@ -1,0 +1,20 @@
+{{/*
+SPDX-FileCopyrightText: Copyright The Lima Authors
+SPDX-License-Identifier: Apache-2.0
+*/}}
+
+{{/*
+  Embeds an asciinema recording from the static directory, e.g.:
+  {{< asciinema cast="casts/menu.cast" title="limactl menu" >}}
+*/}}
+
+{{ $cast := .Get "cast" }}
+{{ if not (os.FileExists (path.Join "static" $cast)) }}
+  {{ errorf "%s: %q does not exist in the static directory" .Position $cast }}
+{{ end }}
+{{ partial "asciinema-player.html" (dict
+  "Page" .Page
+  "cast" $cast
+  "title" (.Get "title")
+  "playerOptions" (dict "controls" true)
+) }}

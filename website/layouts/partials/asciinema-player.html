@@ -124,11 +124,21 @@ SPDX-License-Identifier: Apache-2.0
 
           const options = JSON.parse(container.dataset.options);
 
-          AsciinemaPlayer.create(
+          // Autoplaying players play only while they are visible, so that a
+          // recording further down the page starts when the reader gets there.
+          const player = AsciinemaPlayer.create(
             container.dataset.cast,
             container,
-            options
+            { ...options, autoPlay: false, preload: true }
           );
+
+          if (options.autoPlay) {
+            new IntersectionObserver(function (entries) {
+              entries.forEach(function (entry) {
+                entry.isIntersecting ? player.play() : player.pause();
+              });
+            }, { threshold: 0.5 }).observe(container);
+          }
 
           container.dataset.initialized = "true";
         });
