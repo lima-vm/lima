@@ -379,8 +379,10 @@ func Validate(y *limatype.LimaYAML, warn bool) error {
 			}
 		}
 		for j := range 2 {
-			if err := validatePort(fmt.Sprintf("%s.guestPortRange[%d]", field, j), rule.GuestPortRange[j]); err != nil {
-				errs = errors.Join(errs, err)
+			if rule.GuestSocket == "" || rule.GuestPortRange != [2]int{0, 0} {
+				if err := validatePort(fmt.Sprintf("%s.guestPortRange[%d]", field, j), rule.GuestPortRange[j]); err != nil {
+					errs = errors.Join(errs, err)
+				}
 			}
 			if rule.HostSocket == "" {
 				if err := validatePort(fmt.Sprintf("%s.hostPortRange[%d]", field, j), rule.HostPortRange[j]); err != nil {
