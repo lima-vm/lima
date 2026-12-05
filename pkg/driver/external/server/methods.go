@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net"
+	"os"
 	"path/filepath"
 
 	"google.golang.org/grpc/codes"
@@ -102,9 +103,9 @@ func (s *DriverServer) GuestAgentConn(ctx context.Context, _ *emptypb.Empty) (*e
 	if connType != "unix" {
 		proxySocketPath := filepath.Join(s.driver.Info(ctx).InstanceDir, filenames.GuestAgentSock)
 
-		var lc net.ListenConfig
-		listener, err := lc.Listen(ctx, "unix", proxySocketPath)
+		listener, err := listenGuestAgentProxy(ctx, proxySocketPath)
 		if err != nil {
+			_ = conn.Close()
 			s.logger.WithError(err).Error("Failed to create proxy socket")
 			return nil, err
 		}
@@ -124,6 +125,15 @@ func (s *DriverServer) GuestAgentConn(ctx context.Context, _ *emptypb.Empty) (*e
 	}
 
 	return &emptypb.Empty{}, nil
+}
+
+func listenGuestAgentProxy(ctx context.Context, socketPath string) (net.Listener, error) {
+	if err := os.Remove(socketPath); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+
+	var lc net.ListenConfig
+	return lc.Listen(ctx, "unix", socketPath)
 }
 
 func (s *DriverServer) Info(ctx context.Context, _ *emptypb.Empty) (*pb.InfoResponse, error) {
