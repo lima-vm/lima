@@ -5,7 +5,6 @@ package server
 
 import (
 	"net"
-	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -15,12 +14,9 @@ import (
 
 func newGuestAgentSocketPath(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "lima-ga-")
-	assert.NilError(t, err)
-	t.Cleanup(func() {
-		_ = os.RemoveAll(dir)
-	})
-	return filepath.Join(dir, "ga.sock")
+	// macOS' default TMPDIR is too long for a Unix socket path.
+	t.Setenv("TMPDIR", "/tmp")
+	return filepath.Join(t.TempDir(), "ga.sock")
 }
 
 func TestListenGuestAgentProxy(t *testing.T) {
