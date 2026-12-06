@@ -58,6 +58,9 @@ During initial cloud-init bootstrap, `iptables` may not yet be installed. In tha
 
 If `hostResolver.enabled` is false, then DNS servers can be configured manually in `lima.yaml` via the `dns` setting. If that list is empty, then Lima will either use the slirp DNS (on Linux), or the nameservers from the first host interface in service order that has an assigned IPv4 address (on macOS).
 
+For an example of using `hostResolver.hosts` templates to give an instance a fixed name on a shared
+user-v2 network, see [Custom hostnames]({{< ref "/docs/config/network/user-v2" >}}#custom-hostnames).
+
 ### Search domains
 
 For `vmType: vz`, `vmType: krunkit`, and [`user-v2`]({{< ref "/docs/config/network/user-v2" >}}) networks, Lima passes the host's DNS search domains from `/etc/resolv.conf` to the guest via DHCP. On `vmType: qemu`, by default, Lima does not pass search domains on QEMU's slirp network.

@@ -661,7 +661,7 @@ func validateNetwork(y *limatype.LimaYAML) error {
 	return errs
 }
 
-// validateParamIsUsed checks if the keys in the `param` field are used in any script, probe, copyToHost, or portForward.
+// validateParamIsUsed checks if the keys in the `param` field are used in any script or templated field.
 // It should be called before the `y` parameter is passed to FillDefault() that execute template.
 func validateParamIsUsed(y *limatype.LimaYAML) error {
 	for key := range y.Param {
@@ -716,11 +716,17 @@ func validateParamIsUsed(y *limatype.LimaYAML) error {
 				break
 			}
 		}
+		for _, value := range y.HostResolver.Hosts {
+			if re.MatchString(value) {
+				keyIsUsed = true
+				break
+			}
+		}
 		if key == "internal_netplanOptional" { // consumed by the cidata network-config template
 			keyIsUsed = true
 		}
 		if !keyIsUsed {
-			return fmt.Errorf("field `param` key %#q is not used in any provision, probe, copyToHost, or portForward", key)
+			return fmt.Errorf("field `param` key %#q is not used in any provision, probe, copyToHost, portForward, mount, or hostResolver.hosts", key)
 		}
 	}
 	return nil

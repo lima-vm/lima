@@ -44,6 +44,33 @@ An instance's IP address is resolvable from another instance as `lima-<NAME>.int
 >
 > Enabling user-v2 network will disable the [default user-mode network]({{< ref "/docs/config/network/user" >}}).
 
+## Custom hostnames
+
+Use `hostResolver.hosts` in an instance's `lima.yaml` to map names to IP addresses or other hostnames.
+Mapping values support host template variables such as `{{.Name}}`, `{{.UID}}`, `{{.User}}`, and `{{.Param.Key}}`.
+
+The following example requires a user-v2 network, which registers the `lima-<NAME>.internal` target:
+
+```yaml
+networks:
+  - lima: user-v2
+hostResolver:
+  hosts:
+    server.internal: "lima-{{ .Name }}.internal"
+    static.internal: 192.0.2.1
+```
+
+For an instance named `server1`, other instances on the same user-v2 network can resolve
+`server.internal` to its IP address through `lima-server1.internal`.
+The default user-mode network registers `lima-<NAME>` without the `.internal` suffix.
+
+Static hostnames and IP addresses remain unchanged. Values are expanded after merging default,
+instance, and override configurations, with override entries taking precedence over instance entries,
+and instance entries over defaults.
+
+As with other templated fields, template parse or execution errors produce a warning and leave the
+original value unchanged. Unknown variables render as `<no value>`.
+
 ## Accessing VMs from the host
 
 By default, the `lima-<NAME>.internal` hostnames are only resolvable from within the guest VMs.

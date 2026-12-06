@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"testing"
@@ -16,9 +17,55 @@ import (
 	"github.com/miekg/dns"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
+
+	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
+	"github.com/lima-vm/lima/v2/pkg/limayaml"
 )
 
 var dnsResult *dns.Msg
+
+func TestHostResolverHostsTemplates(t *testing.T) {
+	limaHome := t.TempDir()
+	t.Setenv("LIMA_HOME", limaHome)
+	const config = `
+hostResolver:
+  hosts:
+    server.internal: "lima-{{ .Name }}.internal"
+    lima-server1.internal: 192.0.2.1
+    lima-server2.internal: 192.0.2.2
+`
+	for _, tc := range []struct {
+		name string
+		ip   string
+	}{
+		{"server1", "192.0.2.1"},
+		{"server2", "192.0.2.2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			y, err := limayaml.Load(t.Context(), []byte(config), filepath.Join(limaHome, tc.name, filenames.LimaYAML))
+			assert.NilError(t, err)
+			h, err := NewHandler(HandlerOptions{
+				StaticHosts:     y.HostResolver.Hosts,
+				UpstreamServers: []string{"127.0.0.1"},
+			})
+			assert.NilError(t, err)
+			for _, query := range []struct {
+				qtype  uint16
+				answer string
+			}{
+				{dns.TypeA, "server.internal.\t5\tIN\tA\t" + tc.ip},
+				{dns.TypeCNAME, "server.internal.\t5\tIN\tCNAME\tlima-" + tc.name + ".internal."},
+			} {
+				req := new(dns.Msg)
+				req.SetQuestion("server.internal.", query.qtype)
+				h.ServeDNS(new(TestResponseWriter), req)
+				assert.Equal(t, dnsResult.Rcode, dns.RcodeSuccess)
+				assert.Equal(t, len(dnsResult.Answer), 1)
+				assert.Equal(t, dnsResult.Answer[0].String(), query.answer)
+			}
+		})
+	}
+}
 
 func TestNewHandler(t *testing.T) {
 	t.Run("with upstream servers", func(t *testing.T) {
