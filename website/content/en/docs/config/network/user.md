@@ -58,6 +58,27 @@ During initial cloud-init bootstrap, `iptables` may not yet be installed. In tha
 
 If `hostResolver.enabled` is false, then DNS servers can be configured manually in `lima.yaml` via the `dns` setting. If that list is empty, then Lima will either use the slirp DNS (on Linux), or the nameservers from the first host interface in service order that has an assigned IPv4 address (on macOS).
 
+### Custom hostnames
+
+Use `hostResolver.hosts` to map names to IP addresses or other hostnames. Mapping values support
+the same host template variables as mount locations: `{{.Name}}`, `{{.Dir}}`, `{{.Home}}`, `{{.UID}}`,
+`{{.User}}`, `{{.Param.Key}}`, `{{.GlobalTempDir}}`, and `{{.TempDir}}`.
+
+```yaml
+hostResolver:
+  hosts:
+    server.internal: "lima-{{ .Name }}.internal"
+    static.internal: 192.0.2.1
+```
+
+For an instance named `server1`, `server.internal` resolves through `lima-server1.internal`.
+Static hostnames and IP addresses remain unchanged. Values are expanded after merging default,
+instance, and override configurations, with override entries taking precedence over instance entries,
+and instance entries over defaults.
+
+As with other templated fields, template parse or execution errors produce a warning and leave the
+original value unchanged. Unknown variables render as `<no value>`.
+
 ### Search domains
 
 For `vmType: vz`, `vmType: krunkit`, and [`user-v2`]({{< ref "/docs/config/network/user-v2" >}}) networks, Lima passes the host's DNS search domains from `/etc/resolv.conf` to the guest via DHCP. On `vmType: qemu`, by default, Lima does not pass search domains on QEMU's slirp network.
