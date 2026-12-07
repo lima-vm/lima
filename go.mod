@@ -27,7 +27,7 @@ require (
 	github.com/cheggaaa/pb/v3 v3.3.0 // gomodjail:unconfined
 	github.com/cilium/ebpf v0.22.0 // gomodjail:unconfined
 	github.com/containerd/continuity v0.5.0 // gomodjail:unconfined
-	github.com/containers/gvisor-tap-vsock v0.9.0 // gomodjail:unconfined
+	github.com/containers/gvisor-tap-vsock v0.9.1 // gomodjail:unconfined
 	github.com/coreos/go-semver v0.3.1
 	github.com/coreos/go-systemd/v22 v22.7.0 // gomodjail:unconfined
 	github.com/cpuguy83/go-md2man/v2 v2.0.7
@@ -70,7 +70,7 @@ require (
 
 //gosocialcheck:trusted
 require (
-	golang.org/x/mod v0.42.0 // indirect
+	golang.org/x/mod v0.43.0 // indirect
 	// gomodjail:unconfined
 	golang.org/x/oauth2 v0.36.0 // indirect
 	// gomodjail:unconfined
@@ -117,7 +117,6 @@ require (
 	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51 // indirect
 	// gomodjail:unconfined
 	github.com/kr/fs v0.1.0 // indirect
-	github.com/linuxkit/virtsock v0.0.0-20241009230534-cb6a20cc0422 // indirect
 	github.com/lucasb-eyer/go-colorful v1.3.0 // indirect
 	// gomodjail:unconfined
 	github.com/magiconair/properties v1.18.12 // indirect
