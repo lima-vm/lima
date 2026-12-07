@@ -893,6 +893,8 @@ func (a *HostAgent) watchGuestAgentEvents(ctx context.Context) {
 		return err
 	})
 
+	// Retry soon at first, since the guest agent is restarted during boot when it was updated.
+	retryDelay := 100 * time.Millisecond
 	for {
 		client := a.getClient()
 		if client == nil || !isGuestAgentSocketAccessible(ctx, client) {
@@ -915,8 +917,9 @@ func (a *HostAgent) watchGuestAgentEvents(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(10 * time.Second):
+		case <-time.After(retryDelay):
 		}
+		retryDelay = min(retryDelay*2, 10*time.Second)
 	}
 }
 
