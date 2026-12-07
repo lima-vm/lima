@@ -1,0 +1,35 @@
+minimumLimaVersion: 2.3.0
+
+base: template:_default/mounts
+
+images:
+- location: https://cloud-images.ubuntu.com/tenacious/current/tenacious-server-cloudimg-amd64.img
+  arch: x86_64
+  variant: server
+# x86-64-v3 optimized image. Still runs as x86_64, distinguished by archVariant.
+# Select it with `limactl start --arch-variant v3`.
+- location: https://cloud-images.ubuntu.com/tenacious/current/tenacious-server-cloudimg-amd64v3.img
+  arch: x86_64
+  variant: server
+  archVariant: v3
+- location: https://cloud-images.ubuntu.com/tenacious/current/tenacious-server-cloudimg-arm64.img
+  arch: aarch64
+  variant: server
+- location: https://cloud-images.ubuntu.com/tenacious/current/tenacious-server-cloudimg-armhf.img
+  arch: armv7l
+  variant: server
+- location: https://cloud-images.ubuntu.com/tenacious/current/tenacious-server-cloudimg-riscv64.img
+  arch: riscv64
+  variant: server
+- location: https://cloud-images.ubuntu.com/tenacious/current/tenacious-server-cloudimg-s390x.img
+  arch: s390x
+  variant: server
+- location: https://cloud-images.ubuntu.com/tenacious/current/tenacious-server-cloudimg-ppc64el.img
+  arch: ppc64le
+  variant: server
+- location: https://cloud-images.ubuntu.com/minimal/daily/tenacious/current/tenacious-minimal-cloudimg-amd64.img
+  arch: x86_64
+  variant: minimal
+- location: https://cloud-images.ubuntu.com/minimal/daily/tenacious/current/tenacious-minimal-cloudimg-arm64.img
+  arch: aarch64
+  variant: minimal
