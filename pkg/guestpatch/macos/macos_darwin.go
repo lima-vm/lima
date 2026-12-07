@@ -143,10 +143,17 @@ func writeGuestFiles(ctx context.Context, dataSliceDevice, mnt string) error {
 	const initSh = `#!/bin/sh
 set -eux
 date
-if [ ! -e /Volumes/cidata ]; then
-  echo "/Volumes/cidata is not mounted" >&2
-  exit 1
-fi
+# The volume can be mounted before its contents are readable, so wait for the
+# guest agent itself and not just for the mount point.
+i=0
+while [ ! -x /Volumes/cidata/lima-guestagent ]; do
+  i=$((i + 1))
+  if [ "$i" -gt 120 ]; then
+    echo "/Volumes/cidata/lima-guestagent did not appear" >&2
+    exit 1
+  fi
+  sleep 1
+done
 exec /Volumes/cidata/lima-guestagent fake-cloud-init
 `
 	if err := os.MkdirAll(filepath.Join(mnt, "usr/local/sbin"), 0o755); err != nil {

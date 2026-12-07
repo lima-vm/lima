@@ -75,7 +75,7 @@ func TestMountPathAndSftpServer(t *testing.T) {
 		// cygpath.exe beside ssh.exe marks the toolchain as Cygwin.
 		assert.NilError(t, os.WriteFile(filepath.Join(filepath.Dir(sshExe), "cygpath.exe"), nil, 0o644))
 
-		for _, driver := range []string{"", limatype.SFTPDriverBuiltin, limatype.SFTPDriverOpenSSHSFTPServer} {
+		for _, driver := range []limatype.SFTPDriver{"", limatype.SFTPDriverBuiltin, limatype.SFTPDriverOpenSSHSFTPServer} {
 			gotPath, _ := mountPathAndSftpServer(ctx, sshutil.SSHExe{Exe: sshExe}, driver, location)
 			assert.Equal(t, gotPath, wantPath, "driver %q: sshocker turns a Cygwin form into backslashes that a Cygwin ssh.exe eats", driver)
 		}

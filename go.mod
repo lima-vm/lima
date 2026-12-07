@@ -8,7 +8,7 @@ go 1.26.8
 require (
 	github.com/lima-vm/go-qcow2reader v0.8.0 // gomodjail:unconfined
 	github.com/lima-vm/sshocker v0.3.11 // gomodjail:unconfined
-	golang.org/x/crypto v0.59.0 // gomodjail:unconfined
+	golang.org/x/crypto v0.60.0 // gomodjail:unconfined
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.63.0 // gomodjail:unconfined
 	golang.org/x/sync v0.25.0
@@ -19,7 +19,7 @@ require (
 require (
 	al.essio.dev/pkg/shellescape v1.6.1
 	github.com/AlecAivazis/survey/v2 v2.3.7 // gomodjail:unconfined
-	github.com/Code-Hex/vz/v3 v3.8.0 // gomodjail:unconfined
+	github.com/Code-Hex/vz/v4 v4.0.0 // gomodjail:unconfined
 	github.com/Microsoft/go-winio v0.6.4 // gomodjail:unconfined
 	github.com/Microsoft/hcsshim v0.15.0
 	github.com/apparentlymart/go-cidr v1.1.1
@@ -27,7 +27,7 @@ require (
 	github.com/cheggaaa/pb/v3 v3.3.0 // gomodjail:unconfined
 	github.com/cilium/ebpf v0.22.0 // gomodjail:unconfined
 	github.com/containerd/continuity v0.5.0 // gomodjail:unconfined
-	github.com/containers/gvisor-tap-vsock v0.9.0 // gomodjail:unconfined
+	github.com/containers/gvisor-tap-vsock v0.9.1 // gomodjail:unconfined
 	github.com/coreos/go-semver v0.3.1
 	github.com/coreos/go-systemd/v22 v22.7.0 // gomodjail:unconfined
 	github.com/cpuguy83/go-md2man/v2 v2.0.7
@@ -41,19 +41,19 @@ require (
 	github.com/google/yamlfmt v0.21.0 // gomodjail:unconfined
 	github.com/inetaf/tcpproxy v0.0.0-20260515195445-c159a6051109 // gomodjail:unconfined
 	github.com/invopop/jsonschema v0.14.0 // gomodjail:unconfined
-	github.com/klauspost/compress v1.20.4
+	github.com/klauspost/compress v1.20.5
 	github.com/mattn/go-isatty v0.0.24 // gomodjail:unconfined
 	github.com/mattn/go-shellwords v1.0.17 // gomodjail:unconfined
 	github.com/mdlayher/netlink v1.11.2 // gomodjail:unconfined
 	github.com/mdlayher/vsock v1.4.0 // gomodjail:unconfined
 	github.com/miekg/dns v1.1.73 // gomodjail:unconfined
 	github.com/mikefarah/yq/v4 v4.54.3 // gomodjail:unconfined
-	github.com/modelcontextprotocol/go-sdk v1.8.0 // gomodjail:unconfined
+	github.com/modelcontextprotocol/go-sdk v1.9.0 // gomodjail:unconfined
 	github.com/nxadm/tail v1.4.11 // gomodjail:unconfined
 	github.com/opencontainers/go-digest v1.0.0
 	github.com/pb33f/ordered-map/v2 v2.3.2
 	github.com/pbnjay/memory v0.0.0-20210728143218-7b4eea64cf58 // gomodjail:unconfined
-	github.com/pkg/sftp v1.13.12 // gomodjail:unconfined
+	github.com/pkg/sftp v1.13.13 // gomodjail:unconfined
 	github.com/rivo/tview v0.42.0 // gomodjail:unconfined
 	github.com/rjeczalik/notify v0.9.3 // gomodjail:unconfined
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // gomodjail:unconfined
@@ -70,7 +70,7 @@ require (
 
 //gosocialcheck:trusted
 require (
-	golang.org/x/mod v0.42.0 // indirect
+	golang.org/x/mod v0.43.0 // indirect
 	// gomodjail:unconfined
 	golang.org/x/oauth2 v0.36.0 // indirect
 	// gomodjail:unconfined
@@ -80,7 +80,6 @@ require (
 )
 
 require (
-	github.com/Code-Hex/go-infinity-channel v1.0.0 // indirect
 	github.com/VividCortex/ewma v1.2.0 // indirect
 	github.com/a8m/envsubst v1.4.3 // indirect
 	github.com/agext/levenshtein v1.2.1 // indirect
@@ -117,7 +116,6 @@ require (
 	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51 // indirect
 	// gomodjail:unconfined
 	github.com/kr/fs v0.1.0 // indirect
-	github.com/linuxkit/virtsock v0.0.0-20241009230534-cb6a20cc0422 // indirect
 	github.com/lucasb-eyer/go-colorful v1.3.0 // indirect
 	// gomodjail:unconfined
 	github.com/magiconair/properties v1.18.12 // indirect
@@ -156,6 +154,7 @@ require (
 	github.com/apparentlymart/go-textseg/v17 v17.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.2.0 // indirect
+	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect

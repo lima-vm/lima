@@ -774,8 +774,8 @@ github.com/ykadowak/zerologlint v0.1.5 h1:Gy/fMz1dFQN9JZTPjv1hxEk+sRWm05row04Yoo
 github.com/ykadowak/zerologlint v0.1.5/go.mod h1:KaUskqF3e/v59oPmdq1U1DnKcuHokl2/K1U4pmIELKg=
 github.com/yoheimuta/go-protoparser/v4 v4.14.2 h1:/P/LlX1CF9NaTWEltGcIZVvNlPbhABuAnBtAWpb3+74=
 github.com/yoheimuta/go-protoparser/v4 v4.14.2/go.mod h1:AHNNnSWnb0UoL4QgHPiOAg2BniQceFscPI5X/BZNHl8=
-github.com/yoheimuta/protolint v0.58.0 h1:1OtOlp8sth3XS+GDO2nHS8ZdqRDsYzsj0SQ5payAF50=
-github.com/yoheimuta/protolint v0.58.0/go.mod h1:Dh6utIxARkgyx6Yjf7s7t8yDLuN3LJkRzSA8fuYJUVw=
+github.com/yoheimuta/protolint v0.59.1 h1:KXHP9sDadILsIsxq63/DHhvyD/MV9rDSZuoS1aU1HTM=
+github.com/yoheimuta/protolint v0.59.1/go.mod h1:Pwpnwsz+vy7GA2+O/JjKGj6NcfnjzDgrLV+jsuAirsI=
 github.com/yuin/goldmark v1.1.25/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=
 github.com/yuin/goldmark v1.1.27/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=
 github.com/yuin/goldmark v1.1.32/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=

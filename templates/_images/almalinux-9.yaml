@@ -1,16 +1,16 @@
 images:
-- location: "https://repo.almalinux.org/almalinux/9.9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-9.9-20261116.x86_64.qcow2"
+- location: "https://repo.almalinux.org/almalinux/9.9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-9.9-20261130.x86_64.qcow2"
   arch: "x86_64"
-  digest: "sha256:50e428e36083531995df84302268b95f0bf30db1d5e6b931f73dc40642dd77bb"
-- location: "https://repo.almalinux.org/almalinux/9.9/cloud/aarch64/images/AlmaLinux-9-GenericCloud-9.9-20261116.aarch64.qcow2"
+  digest: "sha256:8d1aefbea25472d141055c2aa0a9da383fae2a948d676de8a689b47f74c1ee5b"
+- location: "https://repo.almalinux.org/almalinux/9.9/cloud/aarch64/images/AlmaLinux-9-GenericCloud-9.9-20261130.aarch64.qcow2"
   arch: "aarch64"
-  digest: "sha256:9e492c3b6729991be4bd5500eabc742ae171dd015f1f1dfa1559871c2f6b9b37"
-- location: "https://repo.almalinux.org/almalinux/9.9/cloud/s390x/images/AlmaLinux-9-GenericCloud-9.9-20261116.s390x.qcow2"
+  digest: "sha256:8ca1c56cf119a8ace6e3cd2cbde42b9e71de6c60a2dd973ccce522137c00a0a2"
+- location: "https://repo.almalinux.org/almalinux/9.9/cloud/s390x/images/AlmaLinux-9-GenericCloud-9.9-20261130.s390x.qcow2"
   arch: "s390x"
-  digest: "sha256:137acb917637510fb103c092e61066bbfa8f18e955ebe8f2f9ceddbd22110d20"
-- location: "https://repo.almalinux.org/almalinux/9.9/cloud/ppc64le/images/AlmaLinux-9-GenericCloud-9.9-20261116.ppc64le.qcow2"
+  digest: "sha256:d6c8bb562b8c0e58be6fe3d9779f746e14b873bad8f29aa2f05fd1420ea54e70"
+- location: "https://repo.almalinux.org/almalinux/9.9/cloud/ppc64le/images/AlmaLinux-9-GenericCloud-9.9-20261130.ppc64le.qcow2"
   arch: "ppc64le"
-  digest: "sha256:cb6d103922c3676f19a28425bb9991fd4e0cbf716fff1e9e5d960e19cae640ad"
+  digest: "sha256:73e93303807957fef93ec0cd60e4368de656082732e2dce76ce4e48ff5a0e3c0"
 # Fallback to the latest release image.
 # Hint: run `limactl prune` to invalidate the cache
 
