@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,20 +50,9 @@ func (v *disksView) load(ctx context.Context) (func(), error) {
 		if warning != "" {
 			// The status line does not replace the screen, unlike a dialog
 			// (e.g., when a form is open while the disks are loaded).
-			v.s.showStatus(fmtListWarning(warning))
+			v.s.showStatus(fmtListWarning("disk", warning))
 		}
 	}, nil
-}
-
-// fmtListWarning formats the warnings of `limactl disk ls` for the status line:
-// the first line, and the number of the other lines.
-func fmtListWarning(warning string) string {
-	lines := strings.Split(warning, "\n")
-	text := " [yellow]limactl disk ls: " + tview.Escape(lines[0])
-	if len(lines) > 1 {
-		text += fmt.Sprintf(" (and %d more)", len(lines)-1)
-	}
-	return text + "[-]"
 }
 
 // diskRowFormat lays out the columns of a disk row: NAME, SIZE, FORMAT and IN-USE-BY.
@@ -262,66 +250,9 @@ func validateDiskSize(size string) error {
 	return nil
 }
 
-// runDiskCmd runs `limactl disk ARGS...` in the background, while showing a message.
-//
-// The output is captured rather than shown on the terminal, because `limactl disk`
-// reports some failures (e.g., a disk that cannot be unlocked or deleted) only as
-// warnings, and they would be hidden when the menu comes back. The output is shown
-// when the command fails or warns.
+// runDiskCmd runs `limactl disk ARGS...` in the background, and then selects the row with the given key.
 func (v *disksView) runDiskCmd(key string, args ...string) {
-	s := v.s
-	cmdline := tview.Escape("limactl disk " + strings.Join(args, " "))
-	m := tview.NewModal().SetText("Running `" + cmdline + "` ...\n\nPress Ctrl+C to cancel.")
-	styleModal(m)
-	s.app.SetRoot(m, false)
-	// Ctrl+C cancels the command, and F10 also quits once it has stopped.
-	ctx, cancel := context.WithCancel(s.ctx)
-	s.cancelCmd = cancel
-
-	var out []byte
-	var err error
-	s.runAsync(func() {
-		out, err = exec.CommandContext(ctx, s.limactl, append([]string{"disk"}, args...)...).CombinedOutput()
-	}, func() {
-		cancelled := ctx.Err() != nil
-		cancel()
-		s.cancelCmd = nil
-		if s.quitAfterCmd {
-			s.app.Stop()
-			return
-		}
-		s.backToList()
-		s.loadView(key)
-		problem := diskCmdProblem(out, err)
-		if cancelled {
-			problem = strings.TrimSpace("The command was cancelled.\n\n" + problem)
-		}
-		if problem != "" {
-			s.showTextView(" "+cmdline+" ", tview.Escape(problem))
-		}
-	})
-}
-
-// logTimeRegexp matches the timestamp at the start of a log line of limactl.
-var logTimeRegexp = regexp.MustCompile(`(?m)^time="[^"]*" `)
-
-// diskCmdProblem returns the output of `limactl disk` to show to the user,
-// or "" when the command succeeded without warnings.
-func diskCmdProblem(out []byte, err error) string {
-	// Drop the timestamps of the log lines, to make them easier to read.
-	text := strings.TrimSpace(logTimeRegexp.ReplaceAllString(string(out), ""))
-	if err != nil {
-		if text == "" {
-			return err.Error()
-		}
-		return text + "\n\n" + err.Error()
-	}
-	for _, level := range []string{"level=warning", "level=error", "level=fatal"} {
-		if strings.Contains(text, level) {
-			return text
-		}
-	}
-	return ""
+	v.s.runCaptured(key, "disk", args...)
 }
 
 // listDisks returns the disks, and the warnings and errors that `limactl disk ls`
