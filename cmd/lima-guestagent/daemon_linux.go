@@ -14,6 +14,7 @@ import (
 	"github.com/mdlayher/vsock"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
+	"golang.org/x/sys/unix"
 
 	"github.com/lima-vm/lima/v2/pkg/guestagent"
 	"github.com/lima-vm/lima/v2/pkg/guestagent/api/server"
@@ -92,6 +93,12 @@ func daemonAction(cmd *cobra.Command, _ []string) error {
 	}
 	if os.Geteuid() != 0 {
 		return errors.New("must run as the root user")
+	}
+
+	// Disable Transparent Huge Pages for this process to prevent sparse Go heap
+	// arenas from being collapsed into 2 MiB pages on THP=always kernels.
+	if err := unix.Prctl(unix.PR_SET_THP_DISABLE, 1, 0, 0, 0); err != nil {
+		logrus.WithError(err).Warn("failed to disable transparent huge pages")
 	}
 
 	logrus.Infof("event tick: %v", tick)
