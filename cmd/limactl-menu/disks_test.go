@@ -206,17 +206,17 @@ func TestValidateDiskSize(t *testing.T) {
 
 func TestDiskCmdProblem(t *testing.T) {
 	info := `time="2026-12-03T10:00:00-06:00" level=info msg="Deleted \"data\""` + "\n"
-	assert.Equal(t, diskCmdProblem([]byte(info), nil), "")
+	assert.Equal(t, cmdProblem([]byte(info), nil), "")
 
 	warn := `time="2026-12-03T10:00:00-06:00" level=warning msg="Cannot unlock disk \"used\" used by running instance \"default\""` + "\n"
-	assert.Equal(t, diskCmdProblem([]byte(warn), nil), `level=warning msg="Cannot unlock disk \"used\" used by running instance \"default\""`)
+	assert.Equal(t, cmdProblem([]byte(warn), nil), `level=warning msg="Cannot unlock disk \"used\" used by running instance \"default\""`)
 
 	fatal := `time="2026-12-03T10:00:00-06:00" level=fatal msg="disk \"data\" already exists"` + "\n"
-	got := diskCmdProblem([]byte(fatal), errors.New("exit status 1"))
+	got := cmdProblem([]byte(fatal), errors.New("exit status 1"))
 	assert.Assert(t, strings.HasPrefix(got, `level=fatal msg="disk \"data\" already exists"`), got)
 	assert.Assert(t, strings.HasSuffix(got, "exit status 1"), got)
 
-	assert.Equal(t, diskCmdProblem(nil, errors.New("not found")), "not found")
+	assert.Equal(t, cmdProblem(nil, errors.New("not found")), "not found")
 }
 
 func TestRunDiskCmdShowsFailure(t *testing.T) {
@@ -292,6 +292,6 @@ echo 'time="2026-12-03T10:00:00-06:00" level=error msg="disk \"bad[1]\" does not
 }
 
 func TestFmtListWarning(t *testing.T) {
-	assert.Equal(t, fmtListWarning("a"), " [yellow]limactl disk ls: a[-]")
-	assert.Equal(t, fmtListWarning("a\nb\nc"), " [yellow]limactl disk ls: a (and 2 more)[-]")
+	assert.Equal(t, fmtListWarning("disk", "a"), " [yellow]limactl disk ls: a[-]")
+	assert.Equal(t, fmtListWarning("disk", "a\nb\nc"), " [yellow]limactl disk ls: a (and 2 more)[-]")
 }

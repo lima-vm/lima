@@ -28,6 +28,8 @@ type fakeView struct {
 	keyRows []int
 	// acted is the rows passed to the action of the Edit menu.
 	acted []int
+	// noActions makes the Edit menu empty.
+	noActions bool
 }
 
 func (v *fakeView) title() string { return v.name }
@@ -56,6 +58,9 @@ func (*fakeView) selectRow(int) {}
 func (v *fakeView) fileActions() []action { return []action{{v.name + "-new", nil}} }
 
 func (v *fakeView) actions(row int) []action {
+	if v.noActions {
+		return nil
+	}
 	return []action{{v.name + "-action", func() { v.acted = append(v.acted, row) }}}
 }
 
@@ -258,7 +263,7 @@ func TestEditMenuHasActionsOfCurrentView(t *testing.T) {
 }
 
 func TestEditMenuWithoutActions(t *testing.T) {
-	s := newTestState(t, newNetworksView(nil))
+	s := newTestState(t, &fakeView{name: "A", noActions: true})
 	s.openMenu(1)
 	assert.DeepEqual(t, menuItems(t, s), []string{"(No actions)"})
 	selectMenuItem(t, s, 0)
@@ -509,17 +514,6 @@ func TestFmtFooter(t *testing.T) {
 	assert.Assert(t, strings.Contains(footer, "F9[::-] Menu"), footer)
 	assert.Assert(t, !strings.Contains(footer, "B-footer"), footer)
 	assert.Assert(t, !strings.Contains(footer, "Tab"), footer)
-}
-
-func TestPlaceholderViews(t *testing.T) {
-	for _, v := range []view{newNetworksView(nil)} {
-		_, err := v.load(t.Context())
-		assert.NilError(t, err)
-		assert.Equal(t, len(v.rows()), 0)
-		assert.Assert(t, strings.Contains(v.emptyText(), "coming soon"), v.emptyText())
-		e := tcell.NewEventKey(tcell.KeyRune, 'd', tcell.ModNone)
-		assert.Equal(t, v.handleKey(e, -1), e, "placeholder views must not handle keys")
-	}
 }
 
 // sendKey sends the key to the focused widget, like the application does.

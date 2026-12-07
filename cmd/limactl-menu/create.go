@@ -406,34 +406,83 @@ func styleDropDown(d *tview.DropDown) *tview.DropDown {
 	return d.SetListStyles(sField, sActive)
 }
 
-// inputField is a text field of showInputForm.
+// inputField is a field of showInputForm: a text field, or a drop-down when options is set.
 type inputField struct {
 	label string
-	text  string
+	// text is the initial text, or the initially selected option of a drop-down.
+	text string
 	// width is the width of the field; 0 means 30.
 	width int
 	// exact keeps the leading and trailing spaces, e.g., for a file name.
 	exact bool
+	// options are the options of a drop-down.
+	options []string
+	// changed is called with the selected option of a drop-down when the form is shown
+	// and when another option is selected, e.g., to disable the fields that do not apply.
+	changed func(f *inputForm, option string)
 }
 
-// showInputForm shows a form with the text fields and the OK and Cancel buttons.
+// inputForm is the form shown by showInputForm.
+type inputForm struct {
+	*tview.Form
+	disabled []bool
+}
+
+// setDisabled disables or enables the i-th field. A disabled field is skipped, and its value is "".
+func (f *inputForm) setDisabled(i int, disabled bool) {
+	if f.disabled[i] == disabled {
+		return
+	}
+	f.disabled[i] = disabled
+	item := f.GetFormItem(i)
+	// SetDisabled calls the finished handler of the item, which makes the form move
+	// the focus to the next item. The form sets the handler again when the focus moves.
+	item.SetFinishedFunc(nil)
+	item.SetDisabled(disabled)
+}
+
+// showInputForm shows a form with the fields and the OK and Cancel buttons.
 // submit is called with the values, trimmed unless exact, when OK is pressed. When it returns an error,
 // the error is shown and the form stays open with the values.
 func (s *State) showInputForm(title, ok string, fields []inputField, submit func(values []string) error) {
-	form := newFormStyled()
+	form := &inputForm{Form: newFormStyled(), disabled: make([]bool, len(fields))}
 	for _, f := range fields {
 		width := f.width
 		if width == 0 {
 			width = 30
 		}
-		form.AddInputField(f.label, f.text, width, nil, nil)
+		if f.options == nil {
+			form.AddInputField(f.label, f.text, width, nil, nil)
+			continue
+		}
+		d := styleDropDown(tview.NewDropDown().SetLabel(f.label).SetOptions(f.options, nil))
+		d.SetCurrentOption(max(slices.Index(f.options, f.text), 0))
+		form.AddFormItem(d)
+	}
+	// The fields are disabled after all of them are added.
+	for i, f := range fields {
+		if f.changed == nil {
+			continue
+		}
+		d := form.GetFormItem(i).(*tview.DropDown)
+		_, option := d.GetCurrentOption()
+		f.changed(form, option)
+		d.SetSelectedFunc(func(option string, _ int) { f.changed(form, option) })
 	}
 	form.AddButton(ok, func() {
 		values := make([]string, len(fields))
 		for i, f := range fields {
-			values[i] = form.GetFormItem(i).(*tview.InputField).GetText()
-			if !f.exact {
-				values[i] = strings.TrimSpace(values[i])
+			if form.disabled[i] {
+				continue
+			}
+			switch item := form.GetFormItem(i).(type) {
+			case *tview.DropDown:
+				_, values[i] = item.GetCurrentOption()
+			case *tview.InputField:
+				values[i] = item.GetText()
+				if !f.exact {
+					values[i] = strings.TrimSpace(values[i])
+				}
 			}
 		}
 		if err := submit(values); err != nil {
@@ -448,7 +497,7 @@ func (s *State) showInputForm(title, ok string, fields []inputField, submit func
 		AddButton("Cancel", s.backToList).
 		SetCancelFunc(s.backToList)
 	form.SetInputCapture(func(e *tcell.EventKey) *tcell.EventKey {
-		return formArrowKey(form, e)
+		return formArrowKey(form.Form, e)
 	})
 	form.SetBorder(true).
 		SetBorderColor(cBord).
