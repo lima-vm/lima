@@ -37,9 +37,9 @@ func TestForwardingAddressesRejectsUnknownProto(t *testing.T) {
 
 func TestForwardingAddressesHonorsIgnoredProto(t *testing.T) {
 	fw := testForwarder()
-	tcpAddr, _ := fw.forwardingAddresses(&api.IPPort{Ip: "127.0.0.1", Port: 8080, Protocol: limatype.ProtoTCP})
+	tcpAddr, _ := fw.forwardingAddresses(&api.IPPort{Ip: "127.0.0.1", Port: 8080, Protocol: string(limatype.ProtoTCP)})
 	assert.Equal(t, tcpAddr, "")
-	udpAddr, _ := fw.forwardingAddresses(&api.IPPort{Ip: "127.0.0.1", Port: 8080, Protocol: limatype.ProtoUDP})
+	udpAddr, _ := fw.forwardingAddresses(&api.IPPort{Ip: "127.0.0.1", Port: 8080, Protocol: string(limatype.ProtoUDP)})
 	assert.Equal(t, udpAddr, "127.0.0.1:8080")
 }
 
@@ -60,14 +60,14 @@ func ignoreAllForwarder(guestIPMustBeZero *bool) *Forwarder {
 func TestForwardingAddressesIgnoresAllPorts(t *testing.T) {
 	fw := ignoreAllForwarder(new(false))
 	for _, ip := range []string{"0.0.0.0", "127.0.0.1", "::1", "192.168.5.15"} {
-		for _, proto := range []string{limatype.ProtoTCP, limatype.ProtoUDP} {
-			hostAddr, _ := fw.forwardingAddresses(&api.IPPort{Ip: ip, Port: 8080, Protocol: proto})
+		for _, proto := range []limatype.Proto{limatype.ProtoTCP, limatype.ProtoUDP} {
+			hostAddr, _ := fw.forwardingAddresses(&api.IPPort{Ip: ip, Port: 8080, Protocol: string(proto)})
 			assert.Equal(t, hostAddr, "", "guestIP %#q, proto %#q", ip, proto)
 		}
 	}
 	// Leaving guestIPMustBeZero unset is not equivalent: it defaults to true when guestIP is
 	// 0.0.0.0, so the rule no longer matches ports bound to a specific address in the guest.
 	fw = ignoreAllForwarder(nil)
-	hostAddr, _ := fw.forwardingAddresses(&api.IPPort{Ip: "127.0.0.1", Port: 8080, Protocol: limatype.ProtoTCP})
+	hostAddr, _ := fw.forwardingAddresses(&api.IPPort{Ip: "127.0.0.1", Port: 8080, Protocol: string(limatype.ProtoTCP)})
 	assert.Equal(t, hostAddr, "127.0.0.1:8080")
 }

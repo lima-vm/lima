@@ -248,7 +248,7 @@ func (l *LimaWslDriver) InspectStatus(ctx context.Context, inst *limatype.Instan
 		}
 	}
 
-	return inst.Status
+	return string(inst.Status)
 }
 
 func (l *LimaWslDriver) Delete(ctx context.Context) error {

@@ -15,12 +15,12 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 )
 
-type SockType = string
+type SockType string
 
 const (
-	FDSock       = "fd"
-	QEMUSock     = "qemu"
-	EndpointSock = "ep"
+	FDSock       SockType = "fd"
+	QEMUSock     SockType = "qemu"
+	EndpointSock SockType = "ep"
 )
 
 // Sock returns a usernet socket based on name and sockType.
