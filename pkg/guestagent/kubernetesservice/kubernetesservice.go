@@ -74,7 +74,7 @@ func (s *ServiceWatcher) attemptToStartKubectl(ctx context.Context) {
 	}
 	kubeconfig := chooseKubeconfig()
 	if kubeconfig == "" {
-		logrus.Debug("No kubeconfig found; skipping kubernetes service watcher")
+		logrus.Debug("No kubeconfig found; skipping kubernetes service watcher; will retry")
 		return
 	}
 	// TODO: ensure that kubeconfig points to a local cluster
