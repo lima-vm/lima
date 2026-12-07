@@ -8,7 +8,7 @@ go 1.26.8
 require (
 	github.com/lima-vm/go-qcow2reader v0.8.0 // gomodjail:unconfined
 	github.com/lima-vm/sshocker v0.3.11 // gomodjail:unconfined
-	golang.org/x/crypto v0.59.0 // gomodjail:unconfined
+	golang.org/x/crypto v0.60.0 // gomodjail:unconfined
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.63.0 // gomodjail:unconfined
 	golang.org/x/sync v0.25.0
@@ -19,7 +19,7 @@ require (
 require (
 	al.essio.dev/pkg/shellescape v1.6.1
 	github.com/AlecAivazis/survey/v2 v2.3.7 // gomodjail:unconfined
-	github.com/Code-Hex/vz/v3 v3.8.0 // gomodjail:unconfined
+	github.com/Code-Hex/vz/v4 v4.0.0 // gomodjail:unconfined
 	github.com/Microsoft/go-winio v0.6.4 // gomodjail:unconfined
 	github.com/Microsoft/hcsshim v0.15.0
 	github.com/apparentlymart/go-cidr v1.1.1
@@ -80,7 +80,6 @@ require (
 )
 
 require (
-	github.com/Code-Hex/go-infinity-channel v1.0.0 // indirect
 	github.com/VividCortex/ewma v1.2.0 // indirect
 	github.com/a8m/envsubst v1.4.3 // indirect
 	github.com/agext/levenshtein v1.2.1 // indirect
@@ -155,6 +154,7 @@ require (
 	github.com/apparentlymart/go-textseg/v17 v17.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.2.0 // indirect
+	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
