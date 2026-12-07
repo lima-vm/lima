@@ -38,7 +38,7 @@ func TestForwardUnixSocketIsOwnerOnly(t *testing.T) {
 	defer fw.Close()
 	fw.ForwardStatic(t.Context(), DialContextToGRPCTunnel(getClient), "unix", hostSocket, guestSocket)
 
-	conn := dialWithRetry(t, hostSocket)
+	conn := dialWithRetry(t, "unix", hostSocket)
 	conn.Close()
 
 	fi, err := os.Lstat(hostSocket)
@@ -69,7 +69,7 @@ func TestListenUnixOwnerOnlyAtPathLimit(t *testing.T) {
 			assert.NilError(t, err)
 			defer lis.Close()
 
-			conn := dialWithRetry(t, hostSocket)
+			conn := dialWithRetry(t, "unix", hostSocket)
 			conn.Close()
 
 			fi, err := os.Lstat(hostSocket)

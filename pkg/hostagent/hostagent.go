@@ -951,6 +951,8 @@ func (a *HostAgent) addStaticPortForwardsFromList(ctx context.Context, staticPor
 				logrus.Infof("Setting up static TCP forwarding from %s to %s", remote, local)
 				if err := forwardTCP(ctx, a.sshConfig, sshAddress, sshPort, local, remote, verbForward); err != nil {
 					logrus.WithError(err).Warnf("failed to set up static TCP forwarding %s -> %s", remote, local)
+				} else {
+					a.portForwarder.staticForwards[local] = guest.Port
 				}
 			}
 		}
@@ -1223,7 +1225,11 @@ var forwardSSH = func(ctx context.Context, sshConfig *ssh.SSHConfig, sshAddress 
 				}
 			}
 		}
-		return fmt.Errorf("failed to run %v: %#q: %w", cmd.Args, string(out), err)
+		var stderr []byte
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+			stderr = exitErr.Stderr
+		}
+		return fmt.Errorf("failed to run %v: stdout=%#q, stderr=%#q: %w", cmd.Args, string(out), string(stderr), err)
 	}
 	return nil
 }

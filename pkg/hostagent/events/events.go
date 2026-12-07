@@ -68,10 +68,16 @@ type CloudInitProgress struct {
 type PortForwardEventType string
 
 const (
+	// PortForwardEventForwarding means that the host port is bound.
 	PortForwardEventForwarding    PortForwardEventType = "forwarding"
 	PortForwardEventNotForwarding PortForwardEventType = "not-forwarding"
-	PortForwardEventStopping      PortForwardEventType = "stopping"
-	PortForwardEventFailed        PortForwardEventType = "failed"
+	// PortForwardEventStopping means that a host port reported as "forwarding" is closed. The
+	// hostagent doesn't send it for the ports that close when the hostagent itself exits. A forward
+	// can also stop working before this event, for example when the SSH master exits.
+	PortForwardEventStopping PortForwardEventType = "stopping"
+	// PortForwardEventFailed is about one pair of guest and host addresses. The host port
+	// can still work, because another forward may already use it.
+	PortForwardEventFailed PortForwardEventType = "failed"
 )
 
 type PortForwardEvent struct {
