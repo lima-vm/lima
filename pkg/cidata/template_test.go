@@ -385,6 +385,7 @@ func TestExecuteTemplateWindowsISO(t *testing.T) {
 			},
 			expectedAutounattendStrings: []string{
 				`<Path>E:\viostor\2k25\amd64</Path>`,
+				`<Path>E:\viogpudo\2k25\amd64</Path>`,
 				`<Username>windows-user</Username>`,
 				`<Value>dummy-password</Value>`,
 				`<Type>EFI</Type>`,
@@ -484,6 +485,7 @@ func TestExecuteTemplateWindowsISO(t *testing.T) {
 			},
 			expectedAutounattendStrings: []string{
 				`<Path>E:\viostor\w11\arm64</Path>`,
+				`<Path>E:\viogpudo\w11\arm64</Path>`,
 				`<Username>windows-user</Username>`,
 				`<Value>dummy-password</Value>`,
 				`<Type>EFI</Type>`,

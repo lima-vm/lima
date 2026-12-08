@@ -1001,11 +1001,7 @@ func Cmdline(ctx context.Context, cfg Config) (exe string, args []string, err er
 		case limatype.X8664, limatype.RISCV64:
 			args = append(args, "-device", "virtio-vga")
 		default:
-			if *y.OS == limatype.WINDOWS {
-				args = append(args, "-device", "ramfb")
-			} else {
-				args = append(args, "-device", "virtio-gpu")
-			}
+			args = append(args, "-device", "virtio-gpu")
 		}
 		args = append(args, "-device", "virtio-keyboard-pci")
 		args = append(args, "-device", "virtio-"+input+"-pci")
