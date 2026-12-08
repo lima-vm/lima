@@ -373,12 +373,10 @@ func limactlLines(ctx context.Context, limactl string, args ...string) ([]string
 	return res, nil
 }
 
-func (s *State) instNames() []string {
-	names := make([]string, len(s.insts))
-	for i, in := range s.insts {
-		names[i] = in.Name
-	}
-	return names
+// instNames returns the names of the existing instances. It runs limactl rather than
+// using the instance list of the menu, which may be stale or failed to load.
+func (s *State) instNames() ([]string, error) {
+	return limactlLines(s.ctx, s.limactl, "list", "--quiet")
 }
 
 // defaultInstanceName returns "default" unless it is already taken.
@@ -408,10 +406,63 @@ func styleDropDown(d *tview.DropDown) *tview.DropDown {
 	return d.SetListStyles(sField, sActive)
 }
 
+// inputField is a text field of showInputForm.
+type inputField struct {
+	label string
+	text  string
+	// width is the width of the field; 0 means 30.
+	width int
+	// exact keeps the leading and trailing spaces, e.g., for a file name.
+	exact bool
+}
+
+// showInputForm shows a form with the text fields and the OK and Cancel buttons.
+// submit is called with the values, trimmed unless exact, when OK is pressed. When it returns an error,
+// the error is shown and the form stays open with the values.
+func (s *State) showInputForm(title, ok string, fields []inputField, submit func(values []string) error) {
+	form := newFormStyled()
+	for _, f := range fields {
+		width := f.width
+		if width == 0 {
+			width = 30
+		}
+		form.AddInputField(f.label, f.text, width, nil, nil)
+	}
+	form.AddButton(ok, func() {
+		values := make([]string, len(fields))
+		for i, f := range fields {
+			values[i] = form.GetFormItem(i).(*tview.InputField).GetText()
+			if !f.exact {
+				values[i] = strings.TrimSpace(values[i])
+			}
+		}
+		if err := submit(values); err != nil {
+			m := tview.NewModal().
+				SetText(tview.Escape(err.Error())).
+				AddButtons([]string{"OK"}).
+				SetDoneFunc(func(int, string) { s.app.SetRoot(form, true).SetFocus(form) })
+			styleModal(m)
+			s.app.SetRoot(m, false).SetFocus(m)
+		}
+	}).
+		AddButton("Cancel", s.backToList).
+		SetCancelFunc(s.backToList)
+	form.SetInputCapture(func(e *tcell.EventKey) *tcell.EventKey {
+		return formArrowKey(form, e)
+	})
+	form.SetBorder(true).
+		SetBorderColor(cBord).
+		SetTitle(title).
+		SetTitleAlign(tview.AlignLeft).
+		SetTitleColor(cPrim).
+		SetBorderPadding(1, 1, 1, 1)
+	s.app.SetRoot(form, true).SetFocus(form)
+}
+
 func (s *State) showCreateForm() {
 	templates, err := limactlLines(s.ctx, s.limactl, "create", "--list-templates")
 	if err != nil {
-		s.showTextView(" Error ", "Failed to list templates: "+err.Error())
+		s.showTextView(" Error ", "Failed to list templates: "+tview.Escape(err.Error()))
 		return
 	}
 	if len(templates) == 0 {
@@ -422,7 +473,11 @@ func (s *State) showCreateForm() {
 	drivers, _ := limactlLines(s.ctx, s.limactl, "create", "--list-drivers")
 	slices.Sort(drivers)
 
-	existing := s.instNames()
+	existing, err := s.instNames()
+	if err != nil {
+		s.showTextView(" Error ", "Failed to list instances: "+tview.Escape(err.Error()))
+		return
+	}
 	opts := &createOptions{
 		Name:     defaultInstanceName(existing),
 		Template: "default",
@@ -531,12 +586,12 @@ func (s *State) showCreateForm() {
 		}
 	}
 	form.AddButton("Create", submit(false, func(opts *createOptions, name string) {
-		s.runSuspended(name, func() error {
+		s.runCreate(name, func() error {
 			return s.runLimactl(nil, opts.args()...)
 		})
 	})).
 		AddButton("Edit", submit(true, func(opts *createOptions, name string) {
-			s.runSuspended(name, func() error {
+			s.runCreate(name, func() error {
 				return s.editAndCreate(opts, name)
 			})
 		})).
@@ -652,7 +707,7 @@ func formArrowKey(form *tview.Form, e *tcell.EventKey) *tcell.EventKey {
 
 func (s *State) showCreateError(form *tview.Form, err error) {
 	m := tview.NewModal().
-		SetText(err.Error()).
+		SetText(tview.Escape(err.Error())).
 		AddButtons([]string{"OK"}).
 		SetDoneFunc(func(int, string) {
 			s.app.SetRoot(s.createView, true).SetFocus(form)
