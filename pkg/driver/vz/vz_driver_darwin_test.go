@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,4 +88,20 @@ func TestValidateRejectsHostLoopbackFalseWithUserV2(t *testing.T) {
 	}
 	l := &LimaVzDriver{Instance: &limatype.Instance{Config: cfg}}
 	assert.ErrorContains(t, l.Validate(t.Context()), "not supported with a `user-v2` network")
+}
+
+func TestCanRunGUI(t *testing.T) {
+	for display, want := range map[string]bool{"vz": true, "default": true, "headless": false, "none": false} {
+		l := &LimaVzDriver{Instance: &limatype.Instance{Config: &limatype.LimaYAML{Video: limatype.Video{Display: new(display)}}}}
+		assert.Equal(t, l.canRunGUI(), want, display)
+	}
+}
+
+func TestMacOSInstallError(t *testing.T) {
+	installErr := errors.New("installation failed")
+	for display, wantHint := range map[string]bool{"vz": false, "default": false, "headless": false, "none": true} {
+		err := macOSInstallError(installErr, display)
+		assert.Assert(t, errors.Is(err, installErr), display)
+		assert.Equal(t, strings.Contains(err.Error(), "hint:"), wantHint, display)
+	}
 }

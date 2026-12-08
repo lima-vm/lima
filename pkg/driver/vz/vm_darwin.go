@@ -728,7 +728,7 @@ func attachDisks(ctx context.Context, inst *limatype.Instance, vmConfig *vz.Virt
 
 func attachDisplay(inst *limatype.Instance, vmConfig *vz.VirtualMachineConfiguration) error {
 	switch *inst.Config.Video.Display {
-	case "vz", "default":
+	case "vz", "default", "headless":
 		var graphicsDeviceConfiguration vz.GraphicsDeviceConfiguration
 		if *inst.Config.OS == limatype.DARWIN {
 			var err error

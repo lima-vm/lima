@@ -116,8 +116,24 @@ When `suppressFirstLoginSetupPlist` is supplied, it is used verbatim — no
 template above, then supply the actual build and version strings for your
 target OS release if needed.
 
+### Running without the display window
+| ⚡ Requirement | Lima >= 2.4 |
+|-------------------|-------------|
+
+The macOS templates open a display window that takes focus when the instance starts.
+Set `video.display` to `headless` to keep the display device but open no window:
+
+```bash
+limactl start --set '.video.display="headless"' template:macos
+```
+
+For an existing instance, stop it and run `limactl edit --set '.video.display="headless"' macos`.
+
+`none` removes the device. A macOS 26.6.2 guest needs it: without it, the installer fails and an installed guest does not answer SSH.
+A macOS 27.2.1 guest installs and boots with either value.
+`limactl screenshot` needs the window, so it is not available with `headless`.
+
 ## Caveats
-- No support for turning off the video display.
 - No support for automatic port forwarding.
   Use `ssh -L` to manually set up port forwarding, or,
   use the [`vzNAT`]({{< ref "/docs/config/network/vznat" >}}) network to access the guest by its IP.
