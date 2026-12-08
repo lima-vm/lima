@@ -54,17 +54,6 @@ EOF
 fi
 systemctl daemon-reload
 
-# Set up sysctl
-sysctl_conf="/etc/sysctl.d/99-lima.conf"
-if [ ! -e "${sysctl_conf}" ]; then
-	if [ -e "/proc/sys/kernel/unprivileged_userns_clone" ]; then
-		echo "kernel.unprivileged_userns_clone=1" >>"${sysctl_conf}"
-	fi
-	echo "net.ipv4.ping_group_range = 0 2147483647" >>"${sysctl_conf}"
-	echo "net.ipv4.ip_unprivileged_port_start=0" >>"${sysctl_conf}"
-	sysctl --system
-fi
-
 # Set up subuid
 for f in /etc/subuid /etc/subgid; do
 	# systemd-homed expects the subuid range to be within 524288-1878982656 (0x80000-0x6fff0000).

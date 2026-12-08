@@ -121,6 +121,7 @@ type TemplateArgs struct {
 	TCPDNSLocalPort                 int
 	Env                             map[string]string
 	Param                           map[string]string
+	Sysctls                         map[string]*string
 	BootScripts                     bool
 	DataFiles                       []DataFile
 	YQProvisions                    []YQProvision

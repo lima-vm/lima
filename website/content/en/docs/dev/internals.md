@@ -191,6 +191,7 @@ See [Building Ansible inventories](https://docs.ansible.com/ansible/latest/inven
 - `provision.user/*`: Custom provision scripts (user)
 - `provision.yq/*`: Custom provision scripts (yq)
 - `etc_environment`: Environment variables to be added to `/etc/environment` (also loaded during `boot.sh`)
+- `sysctl.conf`: Kernel parameters corresponding to the `sysctls` settings from `lima.yaml`, copied to `/etc/sysctl.d/99-lima.conf`
 
 Max file name length = 30
 

@@ -77,6 +77,14 @@ func genschemaAction(cmd *cobra.Command, args []string) error {
 		{Type: "object"},
 	}
 	properties := schema.Definitions["LimaYAML"].Properties
+	// allow the values of sysctls to be a number, or null (to remove the key)
+	getProp(properties, "sysctls").AdditionalProperties = &jsonschema.Schema{
+		OneOf: []*jsonschema.Schema{
+			{Type: "string"},
+			{Type: "integer"},
+			{Type: "null"},
+		},
+	}
 	getProp(properties, "os").Enum = toAny(limatype.OSTypes)
 	getProp(properties, "arch").Enum = toAny(limatype.ArchTypes)
 	getProp(properties, "mountType").Enum = toAny(limatype.MountTypes)
