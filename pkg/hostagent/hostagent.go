@@ -696,9 +696,14 @@ func (a *HostAgent) startHostAgentRoutines(ctx context.Context) error {
 	}
 
 	if *a.instConfig.SSH.ForwardAgent {
-		if *a.instConfig.Plain {
+		switch {
+		case *a.instConfig.Plain:
 			logrus.Warn("Running in plain mode. Ignoring ssh.forwardAgent")
-		} else {
+		case *a.instConfig.OS != limatype.LINUX:
+			// Only the Linux boot scripts create /run/host-services.
+			// The agent itself is still forwarded by ssh.
+			logrus.Warn("ssh.forwardAgent: /run/host-services/ssh-auth.sock is only set up on Linux guests")
+		default:
 			faScript := `#!/bin/bash
 set -eux -o pipefail
 ln -sf "${SSH_AUTH_SOCK}" /run/host-services/ssh-auth.sock`
