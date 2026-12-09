@@ -6,6 +6,7 @@ package hostagent
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -32,4 +33,34 @@ func TestUpdateSSHAddressRewritesSSHConfig(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Check(t, is.Contains(string(b), "Hostname 192.168.10.81\n"))
 	assert.Check(t, !strings.Contains(string(b), "127.0.0.1"), string(b))
+}
+
+func TestWriteSSHConfigFileAtomic(t *testing.T) {
+	instDir := t.TempDir()
+	sshConfigPath := filepath.Join(instDir, filenames.SSHConfig)
+
+	assert.NilError(t, writeSSHConfigFile("ssh", "test", instDir, "127.0.0.1", 22, []string{"User=test"}))
+	oldInfo, err := os.Stat(sshConfigPath)
+	assert.NilError(t, err)
+	if runtime.GOOS != "windows" {
+		assert.Equal(t, oldInfo.Mode().Perm(), os.FileMode(0o600))
+	}
+
+	assert.NilError(t, writeSSHConfigFile("ssh", "test", instDir, "192.168.10.81", 2222, []string{"User=test"}))
+	newInfo, err := os.Stat(sshConfigPath)
+	assert.NilError(t, err)
+	if runtime.GOOS != "windows" {
+		assert.Equal(t, newInfo.Mode().Perm(), os.FileMode(0o600))
+		assert.Assert(t, !os.SameFile(oldInfo, newInfo), "expected ssh.config to be replaced atomically via rename")
+	}
+
+	b, err := os.ReadFile(sshConfigPath)
+	assert.NilError(t, err)
+	assert.Check(t, is.Contains(string(b), "Hostname 192.168.10.81\n"))
+	assert.Check(t, is.Contains(string(b), "Port 2222\n"))
+
+	entries, err := os.ReadDir(instDir)
+	assert.NilError(t, err)
+	assert.Equal(t, len(entries), 1)
+	assert.Equal(t, entries[0].Name(), filenames.SSHConfig)
 }
