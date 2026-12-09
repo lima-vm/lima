@@ -59,7 +59,7 @@ require (
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // gomodjail:unconfined
 	github.com/sethvargo/go-password v0.4.0
 	github.com/sirupsen/logrus v1.10.2 // gomodjail:unconfined
-	github.com/spakin/netpbm v1.3.2
+	github.com/spakin/netpbm v1.4.0
 	github.com/spf13/cobra v1.10.2 // gomodjail:unconfined
 	github.com/spf13/pflag v1.1.0
 	google.golang.org/grpc v1.85.0 // gomodjail:unconfined
