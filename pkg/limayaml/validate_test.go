@@ -516,9 +516,10 @@ func TestValidateParamIsUsed(t *testing.T) {
 	paramYaml := `param:
   name: value`
 	_, err := Load(t.Context(), []byte(paramYaml), "paramIsNotUsed.yaml")
-	assert.Error(t, err, "field `param` key `name` is not used in any mount, provision, probe, copyToHost, or portForward")
+	assert.Error(t, err, "field `param` key `name` is not used in any provision, probe, copyToHost, portForward, mount, or hostResolver.hosts")
 
 	fieldsUsingParam := []string{
+		`hostResolver: {hosts: {server: "{{ .Param.name }}.internal"}}`,
 		`mounts: [{"location": "/tmp/{{ .Param.name }}"}]`,
 		`mounts: [{"location": "/tmp", mountPoint: "/tmp/{{ .Param.name }}"}]`,
 		`provision: [{"script": "echo {{ .Param.name }}"}]`,
@@ -540,6 +541,7 @@ func TestValidateParamIsUsed(t *testing.T) {
 	rootfulYaml := `param:
   rootful: true`
 	fieldsUsingIfParamRootfulTrue := []string{
+		`hostResolver: {hosts: {server: "{{if eq .Param.rootful \"true\"}}rootful{{else}}rootless{{end}}.internal"}}`,
 		`mounts: [{"location": "/tmp/{{if eq .Param.rootful \"true\"}}rootful{{else}}rootless{{end}}", "mountPoint": "/tmp"}]`,
 		`mounts: [{"location": "/tmp", "mountPoint": "/tmp/{{if eq .Param.rootful \"true\"}}rootful{{else}}rootless{{end}}"}]`,
 		`provision: [{"script": "echo {{if eq .Param.rootful \"true\"}}rootful{{else}}rootless{{end}}"}]`,
@@ -561,7 +563,7 @@ func TestValidateParamIsUsed(t *testing.T) {
 	for _, fieldUsingIfParamRootfulTrue := range fieldsUsingIfParamRootfulTrue {
 		_, err = Load(t.Context(), []byte(fieldUsingIfParamRootfulTrue+"\n"+rootFulYaml), "paramIsUsed.yaml")
 		//
-		assert.Error(t, err, "field `param` key `rootFul` is not used in any mount, provision, probe, copyToHost, or portForward")
+		assert.Error(t, err, "field `param` key `rootFul` is not used in any provision, probe, copyToHost, portForward, mount, or hostResolver.hosts")
 	}
 }
 
@@ -642,7 +644,7 @@ provision:
 			yLatest: `disk: 100GiB
 param:
   FOO: bar`,
-			wantErr: "field `param` key `FOO` is not used in any mount, provision, probe, copyToHost, or portForward",
+			wantErr: "field `param` key `FOO` is not used in any provision, probe, copyToHost, portForward, mount, or hostResolver.hosts",
 		},
 		{
 			name:    "Latest YAML is malformed",

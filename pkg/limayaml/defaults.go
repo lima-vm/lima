@@ -869,6 +869,15 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 	maps.Copy(param, o.Param)
 	y.Param = param
 
+	// Expand host aliases after merging both hosts and template parameters.
+	for host, value := range y.HostResolver.Hosts {
+		if out, err := executeHostTemplate(value, instDir, y.Param); err == nil {
+			y.HostResolver.Hosts[host] = out.String()
+		} else {
+			logrus.WithError(err).Warnf("Couldn't process `hostResolver.hosts` entry %#q value %#q as a template", host, value)
+		}
+	}
+
 	vmOpts := make(limatype.VMOpts)
 	maps.Copy(vmOpts, d.VMOpts)
 	maps.Copy(vmOpts, y.VMOpts)
