@@ -255,7 +255,9 @@ func muxWithExtension(n *virtualnetwork.VirtualNetwork) *http.ServeMux {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds)*time.Second)
 		defer cancel()
-		// Wait until the port is available.
+		// Wait until the port is available, checking less often after the first 30 seconds.
+		retryDelay := 100 * time.Millisecond
+		slowDownAt := time.Now().Add(30 * time.Second)
 		for {
 			conn, err := n.DialContextTCP(ctx, addr)
 			if err == nil {
@@ -273,7 +275,10 @@ func muxWithExtension(n *virtualnetwork.VirtualNetwork) *http.ServeMux {
 			default:
 			}
 			logrus.Debugf("Waiting for port to become available on %s", addr)
-			time.Sleep(1 * time.Second)
+			if time.Now().After(slowDownAt) {
+				retryDelay = time.Second
+			}
+			time.Sleep(retryDelay)
 		}
 	})
 	return m
