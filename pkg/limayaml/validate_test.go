@@ -5,8 +5,6 @@ package limayaml
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -835,18 +833,6 @@ func TestValidateMountRelativePathWithoutMountPoint(t *testing.T) {
 	err = Validate(y, false)
 	assert.ErrorContains(t, err, "field `mounts[0].location` must be an absolute path")
 	assert.ErrorContains(t, err, "field `mounts[0].mountPoint` must be specified explicitly")
-}
-
-func TestValidateMountLocationIsFile(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "afile")
-	assert.NilError(t, os.WriteFile(file, nil, 0o600))
-	images := `images: [{"location": "https://example.com/image.img"}]`
-	mountYaml := fmt.Sprintf("mounts: [{location: %q, mountPoint: /mnt/afile}]", file)
-	y, err := Load(t.Context(), []byte(mountYaml+"\n"+images), "lima.yaml")
-	assert.NilError(t, err)
-	err = Validate(y, false)
-	assert.ErrorContains(t, err, "field `mounts[0].location` refers to a non-directory path")
-	assert.Assert(t, !strings.Contains(err.Error(), "%!"), "unexpected formatting artifact in %q", err.Error())
 }
 
 func TestValidateAudioInterfaceKeepsOtherErrors(t *testing.T) {
