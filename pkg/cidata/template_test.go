@@ -511,6 +511,9 @@ func TestExecuteTemplateWindowsISO(t *testing.T) {
 					for _, expected := range tt.expectedAutounattendStrings {
 						assert.Assert(t, strings.Contains(s, expected), fmt.Sprintf("expected: %s", expected))
 					}
+					windowsPE, _, ok := strings.Cut(s, `<settings pass="offlineServicing">`)
+					assert.Assert(t, ok, "missing offlineServicing pass")
+					assert.Assert(t, !strings.Contains(windowsPE, "viogpudo"), "viogpudo must not be loaded in WinPE")
 				case "first_logon.ps1":
 					for _, expected := range tt.expectedFirstLogonStrings {
 						assert.Assert(t, strings.Contains(s, expected), fmt.Sprintf("expected: %s", expected))

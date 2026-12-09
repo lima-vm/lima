@@ -31,9 +31,6 @@
             <PathAndCredentials wcm:action="add" wcm:keyValue="6">
                 <Path>E:\viorng\{{ $windowsVersionDir }}\{{ $windowsArchDir }}</Path>
             </PathAndCredentials>
-            <PathAndCredentials wcm:action="add" wcm:keyValue="7">
-                <Path>E:\viogpudo\{{ $windowsVersionDir }}\{{ $windowsArchDir }}</Path>
-            </PathAndCredentials>
         </DriverPaths>
     </component>
 
@@ -185,6 +182,15 @@
         {{ end }}
         <Organization />
       </UserData>
+    </component>
+  </settings>
+  <settings pass="offlineServicing">
+    <component name="Microsoft-Windows-PnpCustomizationsNonWinPE" processorArchitecture="{{ $windowsArchDir }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <DriverPaths>
+        <PathAndCredentials wcm:action="add" wcm:keyValue="1">
+          <Path>E:\viogpudo\{{ $windowsVersionDir }}\{{ $windowsArchDir }}</Path>
+        </PathAndCredentials>
+      </DriverPaths>
     </component>
   </settings>
   <settings pass="specialize">
