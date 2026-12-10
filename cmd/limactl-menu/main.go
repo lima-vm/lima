@@ -191,9 +191,8 @@ func (s *State) buildUI() {
 
 	s.footer = tview.NewTextView().SetDynamicColors(true)
 
-	s.status = tview.NewTextView().
-		SetDynamicColors(true).
-		SetText(" Press [::b]F9[::-] to open the menu bar, or [::b]F1[::-] to show the usage")
+	s.status = tview.NewTextView().SetDynamicColors(true)
+	s.showStatus(" Press [::b]F9[::-] to open the menu bar, or [::b]F1[::-] to show the usage")
 
 	if s.runAsync == nil {
 		s.runAsync = s.goAsync
@@ -208,6 +207,11 @@ func (s *State) buildUI() {
 		AddItem(s.footer, 1, 1, false)
 
 	s.app.SetInputCapture(s.handleGlobalKey)
+}
+
+// showStatus shows text above the footer until the next key is pressed.
+func (s *State) showStatus(text string) {
+	s.status.SetText(text)
 }
 
 func (s *State) currentView() view {
@@ -350,10 +354,7 @@ func (s *State) handleListInput(e *tcell.EventKey) *tcell.EventKey {
 }
 
 func (s *State) handleGlobalKey(e *tcell.EventKey) *tcell.EventKey {
-	if s.status != nil {
-		s.flex.RemoveItem(s.status)
-		s.status = nil
-	}
+	s.status.SetText("")
 
 	switch e.Key() {
 	case tcell.KeyCtrlC, tcell.KeyF10:
