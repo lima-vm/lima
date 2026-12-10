@@ -99,7 +99,8 @@ func (s *DriverServer) GuestAgentConn(ctx context.Context, _ *emptypb.Empty) (*e
 		return nil, err
 	}
 
-	if connType != "unix" {
+	// A nil conn means the host agent dials ga.sock forwarded over SSH: don't bind it.
+	if conn != nil && connType != "unix" {
 		proxySocketPath := filepath.Join(s.driver.Info(ctx).InstanceDir, filenames.GuestAgentSock)
 
 		var lc net.ListenConfig
