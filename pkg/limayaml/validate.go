@@ -174,7 +174,7 @@ func Validate(y *limatype.LimaYAML, warn bool) error {
 				logrus.Warnf("field `mounts[%d].location` refers to a non-existent directory: %#q:", i, f.Location)
 			}
 		} else if !st.IsDir() {
-			errs = errors.Join(errs, fmt.Errorf("field `mounts[%d].location` refers to a non-directory path: %#q: %w", i, f.Location, err))
+			errs = errors.Join(errs, fmt.Errorf("field `mounts[%d].location` refers to a non-directory path: %#q", i, f.Location))
 		}
 
 		if f.MountPoint == nil {
