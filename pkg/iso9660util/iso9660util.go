@@ -36,9 +36,6 @@ func Write(isoPath, label string, layout []Entry, opts ...WriteOpt) error {
 	for _, opt := range opts {
 		opt(options)
 	}
-	if options.Joliet {
-		return writeJoliet(isoPath, label, layout)
-	}
 
 	if err := os.RemoveAll(isoPath); err != nil {
 		return err
@@ -69,8 +66,10 @@ func Write(isoPath, label string, layout []Entry, opts ...WriteOpt) error {
 		}
 	}
 
+	// A Joliet image has no Rock Ridge, as xorrisofs made it with --norock.
 	finalizeOptions := iso9660.FinalizeOptions{
-		RockRidge:        true,
+		RockRidge:        !options.Joliet,
+		Joliet:           options.Joliet,
 		VolumeIdentifier: label,
 	}
 	if err := fs.Finalize(finalizeOptions); err != nil {

@@ -459,8 +459,6 @@ jobs:
     - name: "Run BATS freebsd tests"
       run: |
         set -eux -o pipefail
-        # xorriso is required for creating Joliet filesystem
-        sudo apt-get install -y xorriso
         ./hack/bats/lib/bats-core/bin/bats --timing ./hack/bats/extras/freebsd.bats
 
   colima:
