@@ -383,13 +383,13 @@ func (l *LimaQemuDriver) Start(ctx context.Context) (chan error, error) {
 
 	var vhostCmds []*exec.Cmd
 	if *l.Instance.Config.MountType == limatype.VIRTIOFS {
-		vhostExe, err := FindVirtiofsd(ctx, qExe)
+		vhostExe, vhostVersion, err := FindVirtiofsd(ctx, qExe)
 		if err != nil {
 			return nil, err
 		}
 
 		for i := range l.Instance.Config.Mounts {
-			args, err := VirtiofsdCmdline(qCfg, i)
+			args, err := VirtiofsdCmdline(qCfg, i, vhostVersion)
 			if err != nil {
 				return nil, err
 			}

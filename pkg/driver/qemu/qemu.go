@@ -1093,8 +1093,6 @@ func Cmdline(ctx context.Context, cfg Config) (exe string, args []string, err er
 				}
 				args = append(args, "-virtfs", options)
 			case limatype.VIRTIOFS:
-				// Note that read-only mode is not supported on the QEMU/virtiofsd side yet:
-				// https://gitlab.com/virtio-fs/virtiofsd/-/issues/97
 				chardev := fmt.Sprintf("char-virtiofs-%d", i)
 				vhostSock := filepath.Join(cfg.InstanceDir, fmt.Sprintf(filenames.VhostSock, i))
 				args = append(args, "-chardev", fmt.Sprintf("socket,id=%s,path=%s", chardev, vhostSock))
@@ -1132,7 +1130,7 @@ func Cmdline(ctx context.Context, cfg Config) (exe string, args []string, err er
 	return exe, args, nil
 }
 
-func FindVirtiofsd(ctx context.Context, qemuExe string) (string, error) {
+func FindVirtiofsd(ctx context.Context, qemuExe string) (string, *semver.Version, error) {
 	type vhostUserBackend struct {
 		BackendType string `json:"type"`
 		Binary      string `json:"binary"`
@@ -1140,7 +1138,7 @@ func FindVirtiofsd(ctx context.Context, qemuExe string) (string, error) {
 
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 
 	const relativePath = "share/qemu/vhost-user"
@@ -1199,14 +1197,39 @@ func FindVirtiofsd(ctx context.Context, qemuExe string) (string, error) {
 				continue
 			}
 
-			return vhostCfg.Binary, nil
+			version, err := parseVirtiofsdVersion(string(output))
+			if err != nil {
+				logrus.WithError(err).Warnf("Failed to detect the version of %s", vhostCfg.Binary)
+				version = nil
+			}
+
+			return vhostCfg.Binary, version, nil
 		}
 	}
 
-	return "", errors.New("failed to locate virtiofsd")
+	return "", nil, errors.New("failed to locate virtiofsd")
 }
 
-func VirtiofsdCmdline(cfg Config, mountIndex int) ([]string, error) {
+func parseVirtiofsdVersion(output string) (*semver.Version, error) {
+	lines := strings.Split(output, "\n")
+	regex := regexp.MustCompile(`^virtiofsd (\d+\.\d+\.\d+)`)
+	matches := regex.FindStringSubmatch(lines[0])
+	if len(matches) == 2 {
+		return semver.New(matches[1]), nil
+	}
+	return &semver.Version{}, fmt.Errorf("failed to parse %v", output)
+}
+
+// virtiofsdSupportsReadonly reports whether virtiofsd supports the --readonly flag,
+// which was added in virtiofsd v1.13.0.
+// https://gitlab.com/virtio-fs/virtiofsd/-/issues/97
+func virtiofsdSupportsReadonly(version *semver.Version) bool {
+	return version != nil && !version.LessThan(*semver.New("1.13.0"))
+}
+
+// VirtiofsdCmdline returns the arguments of the virtiofsd instance for the mount.
+// version is the virtiofsd version returned by [FindVirtiofsd], or nil when it is unknown.
+func VirtiofsdCmdline(cfg Config, mountIndex int, version *semver.Version) ([]string, error) {
 	mount := cfg.LimaYAML.Mounts[mountIndex]
 
 	vhostSock := filepath.Join(cfg.InstanceDir, fmt.Sprintf(filenames.VhostSock, mountIndex))
@@ -1215,10 +1238,19 @@ func VirtiofsdCmdline(cfg Config, mountIndex int) ([]string, error) {
 		logrus.Warnf("Failed to remove old vhost socket: %v", err)
 	}
 
-	return []string{
+	args := []string{
 		"--socket-path", vhostSock,
 		"--shared-dir", mount.Location,
-	}, nil
+	}
+	if mount.Writable == nil || !*mount.Writable {
+		if virtiofsdSupportsReadonly(version) {
+			args = append(args, "--readonly")
+		} else {
+			logrus.Warnf("virtiofsd does not support --readonly (requires virtiofsd >= 1.13.0); "+
+				"the guest will be able to remount %q as writable", mount.Location)
+		}
+	}
+	return args, nil
 }
 
 // qemuArch returns the arch string used by qemu.
