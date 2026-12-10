@@ -70,6 +70,7 @@ type Lifecycle interface {
 
 	// BootScripts returns the content of boot scripts to be injected into the vm.
 	// The key must be "boot.<OS>/<SCRIPT>" or "<SCRIPT>" (deprecated alias for "boot.Linux/<SCRIPT>").
+	// A script with the same path as a built-in one replaces it.
 	BootScripts(ctx context.Context) (map[string][]byte, error)
 }
 

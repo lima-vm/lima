@@ -466,22 +466,9 @@ func GenerateISO9660(ctx context.Context, drv driver.Driver, instDir, name strin
 	if err != nil {
 		return "", fmt.Errorf("failed to get boot scripts: %w", err)
 	}
-
-	for filename, content := range driverScripts {
-		layoutPath := path.Join("boot.Linux", filename)
-		if strings.Contains(filename, "/") {
-			// When the filename contains a slash, it must be in the format of "boot.<OS>/<SCRIPT>"
-			if !strings.HasPrefix(filename, "boot.") || strings.Count(filename, "/") != 1 {
-				return "", fmt.Errorf("invalid boot script filename %#q: must be in format 'boot.<OS>/<SCRIPT>'", filename)
-			}
-			layoutPath = filename
-		} else {
-			logrus.Warnf("Boot script filename %#q does not contain '/', treating it as a script for Linux and prefixing with 'boot.Linux/'", filename)
-		}
-		layout = append(layout, iso9660util.Entry{
-			Path:   layoutPath,
-			Reader: strings.NewReader(string(content)),
-		})
+	layout, err = appendDriverBootScripts(layout, driverScripts)
+	if err != nil {
+		return "", err
 	}
 
 	layout, err = appendProvisionEntries(layout, instConfig.Provision)
@@ -572,6 +559,39 @@ func getBootCmds(p []limatype.Provision) []BootCmds {
 
 func diskDeviceNameFromOrder(order int) string {
 	return fmt.Sprintf("vd%c", int('b')+order)
+}
+
+// appendDriverBootScripts adds the driver's boot scripts to layout.
+// A script with the same path as one already in layout replaces it.
+// A "boot.Linux/<SCRIPT>" key wins over its "<SCRIPT>" alias.
+func appendDriverBootScripts(layout []iso9660util.Entry, scripts map[string][]byte) ([]iso9660util.Entry, error) {
+	for _, filename := range slices.Sorted(maps.Keys(scripts)) {
+		content := scripts[filename]
+		layoutPath := path.Join("boot.Linux", filename)
+		if strings.Contains(filename, "/") {
+			// When the filename contains a slash, it must be in the format of "boot.<OS>/<SCRIPT>"
+			if !strings.HasPrefix(filename, "boot.") || strings.Count(filename, "/") != 1 {
+				return nil, fmt.Errorf("invalid boot script filename %#q: must be in format 'boot.<OS>/<SCRIPT>'", filename)
+			}
+			layoutPath = filename
+		} else if _, ok := scripts[layoutPath]; ok {
+			logrus.Warnf("Ignoring boot script %#q, as %#q is also given", filename, layoutPath)
+			continue
+		} else {
+			logrus.Warnf("Boot script filename %#q does not contain '/', treating it as a script for Linux and prefixing with 'boot.Linux/'", filename)
+		}
+		entry := iso9660util.Entry{
+			Path:   layoutPath,
+			Reader: strings.NewReader(string(content)),
+		}
+		if i := slices.IndexFunc(layout, func(e iso9660util.Entry) bool { return e.Path == layoutPath }); i >= 0 {
+			logrus.Debugf("Driver boot script %#q replaces the built-in one", layoutPath)
+			layout[i] = entry
+		} else {
+			layout = append(layout, entry)
+		}
+	}
+	return layout, nil
 }
 
 func writeCIDataDir(rootPath string, layout []iso9660util.Entry) error {

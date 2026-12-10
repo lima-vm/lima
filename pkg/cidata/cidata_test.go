@@ -111,3 +111,52 @@ func readEntry(layout []iso9660util.Entry, path string) (string, error) {
 	}
 	return "", fmt.Errorf("entry not found: %s", path)
 }
+
+func TestAppendDriverBootScripts(t *testing.T) {
+	layout := []iso9660util.Entry{
+		{Path: "boot.Linux/00-check.sh", Reader: strings.NewReader("built-in")},
+		{Path: "boot.Linux/05-other.sh", Reader: strings.NewReader("other")},
+	}
+	layout, err := appendDriverBootScripts(layout, map[string][]byte{
+		"boot.Linux/00-check.sh": []byte("driver"),
+		"boot.Linux/99-new.sh":   []byte("new"),
+	})
+	assert.NilError(t, err)
+	assert.Equal(t, len(layout), 3)
+
+	content, err := readEntry(layout, "boot.Linux/00-check.sh")
+	assert.NilError(t, err)
+	assert.Equal(t, content, "driver")
+
+	content, err = readEntry(layout, "boot.Linux/99-new.sh")
+	assert.NilError(t, err)
+	assert.Equal(t, content, "new")
+
+	layout, err = appendDriverBootScripts([]iso9660util.Entry{
+		{Path: "boot.Linux/00-check.sh", Reader: strings.NewReader("built-in")},
+	}, map[string][]byte{
+		"00-check.sh":            []byte("alias"),
+		"boot.Linux/00-check.sh": []byte("full"),
+		"check.sh":               []byte("alias"),
+		"boot.Linux/check.sh":    []byte("full"),
+	})
+	assert.NilError(t, err)
+	assert.Equal(t, len(layout), 2)
+	for _, p := range []string{"boot.Linux/00-check.sh", "boot.Linux/check.sh"} {
+		content, err = readEntry(layout, p)
+		assert.NilError(t, err)
+		assert.Equal(t, content, "full")
+	}
+
+	layout, err = appendDriverBootScripts([]iso9660util.Entry{
+		{Path: "boot.Linux/00-check.sh", Reader: strings.NewReader("built-in")},
+	}, map[string][]byte{"00-check.sh": []byte("alias")})
+	assert.NilError(t, err)
+	assert.Equal(t, len(layout), 1)
+	content, err = readEntry(layout, "boot.Linux/00-check.sh")
+	assert.NilError(t, err)
+	assert.Equal(t, content, "alias")
+
+	_, err = appendDriverBootScripts(nil, map[string][]byte{"a/b/c.sh": nil})
+	assert.ErrorContains(t, err, "invalid boot script filename")
+}

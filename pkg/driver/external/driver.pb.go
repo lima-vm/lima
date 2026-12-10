@@ -28,7 +28,8 @@ type BootScriptsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Maps a script path to its content. Each key must be
 	// "boot.<OS>/<SCRIPT>", or "<SCRIPT>" as a deprecated alias for
-	// "boot.Linux/<SCRIPT>".
+	// "boot.Linux/<SCRIPT>". A script with the same path as a built-in one
+	// replaces it.
 	Scripts       map[string][]byte `protobuf:"bytes,1,rep,name=scripts,proto3" json:"scripts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
