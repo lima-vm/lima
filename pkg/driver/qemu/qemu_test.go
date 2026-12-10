@@ -205,6 +205,60 @@ func TestSwtpmCmdline(t *testing.T) {
 	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
+func TestVirtiofsdCmdline(t *testing.T) {
+	tmpDir := t.TempDir()
+	writable, readonly := true, false
+	cfg := Config{
+		Name:        "virtiofs-test",
+		InstanceDir: tmpDir,
+		LimaYAML: &limatype.LimaYAML{
+			Mounts: []limatype.Mount{
+				{Location: "/rw", Writable: &writable},
+				{Location: "/ro", Writable: &readonly},
+				{Location: "/default"},
+			},
+		},
+	}
+	sock := func(i int) string {
+		return filepath.Join(tmpDir, "virtiofsd-"+string(rune('0'+i))+".sock")
+	}
+
+	ver := semver.New("1.13.0")
+
+	args, err := VirtiofsdCmdline(cfg, 0, ver)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, args, []string{"--socket-path", sock(0), "--shared-dir", "/rw"})
+
+	args, err = VirtiofsdCmdline(cfg, 1, ver)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, args, []string{"--socket-path", sock(1), "--shared-dir", "/ro", "--readonly"})
+
+	// Mounts are read-only unless explicitly writable.
+	args, err = VirtiofsdCmdline(cfg, 2, ver)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, args, []string{"--socket-path", sock(2), "--shared-dir", "/default", "--readonly"})
+
+	// virtiofsd older than v1.13.0 does not support --readonly.
+	args, err = VirtiofsdCmdline(cfg, 1, semver.New("1.12.0"))
+	assert.NilError(t, err)
+	assert.DeepEqual(t, args, []string{"--socket-path", sock(1), "--shared-dir", "/ro"})
+
+	// The version is unknown.
+	args, err = VirtiofsdCmdline(cfg, 1, nil)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, args, []string{"--socket-path", sock(1), "--shared-dir", "/ro"})
+}
+
+func TestParseVirtiofsdVersion(t *testing.T) {
+	v, err := parseVirtiofsdVersion("virtiofsd 1.13.2\n")
+	assert.NilError(t, err)
+	assert.Equal(t, v.String(), "1.13.2")
+
+	v, err = parseVirtiofsdVersion("virtiofsd backend 1.10.0\n")
+	assert.ErrorContains(t, err, "failed to parse")
+	assert.Equal(t, v.String(), "0.0.0")
+}
+
 func TestParseKVMNestedParam(t *testing.T) {
 	type testCase struct {
 		value         string
