@@ -165,6 +165,16 @@ func parseCopyPaths(ctx context.Context, paths []string) ([]*Path, error) {
 			cp.Path = path
 			cp.IsRemote = false
 		case 2:
+			// Like scp and rsync, a colon is only treated as an instance/host separator
+			// if it is not preceded by a slash. Paths like "./foo:bar" or "dir/foo:bar"
+			// are local paths.
+			if strings.Contains(parts[0], "/") {
+				cp.Path = path
+				cp.IsRemote = false
+				copyPaths = append(copyPaths, cp)
+				continue
+			}
+
 			cp.InstanceName = parts[0]
 			cp.Path = parts[1]
 			cp.IsRemote = true
