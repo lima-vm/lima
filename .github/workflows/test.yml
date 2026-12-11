@@ -17,6 +17,12 @@ on:
 env:
   LIMACTL_CREATE_ARGS: ""
   GOTOOLCHAIN: local
+  # Homebrew no longer publishes bottles for Intel macOS (https://github.com/lima-vm/lima/issues/5999).
+  # The Intel macOS jobs pin homebrew/core to the last commit that still has the bottles of qemu (11.1.0).
+  BREW_CORE_COMMIT: 4851c1f19466880a685aafb3241e4b20328a0c72  # 2026-08-27
+  # Homebrew itself is pinned too, as a newer version may stop accepting the old formulae.
+  # 7.0.19 is the version shipped in the macos-15 runner image 20261207, which is known to work with BREW_CORE_COMMIT.
+  BREW_VERSION: 7.0.19
 
 permissions:
   contents: read
@@ -308,11 +314,18 @@ jobs:
         ./hack/inject-cmdline-to-template.sh _output/share/lima/templates/_images/ubuntu.yaml no_timer_check
     - name: Install
       run: sudo make install
+    - name: Make /usr/local/libexec writable for Homebrew
+      # `sudo make install` creates /usr/local/libexec owned by root, and Homebrew refuses to install
+      # anything when it is not writable by the user. Only the directory itself is chowned, the files
+      # of Lima under it remain owned by root.
+      run: sudo chown "$(id -un):admin" /usr/local/libexec
     - name: Validate jsonschema
       run: make schema-limayaml.json
     - name: Validate templates
       # Can't validate base templates in `_default` because they have no images
       run: find -L templates -name '*.yaml' ! -path '*/_default/*' | xargs limactl validate
+    - name: Pin Homebrew and homebrew/core
+      run: ./hack/brew-pin.sh "${BREW_VERSION}" "${BREW_CORE_COMMIT}"
     - name: Install test dependencies
       # QEMU:      required by Lima itself
       # bash:      required by test-templates.sh and BATS (OS version of bash is too old)
@@ -547,12 +560,21 @@ jobs:
         ./hack/inject-cmdline-to-template.sh _output/share/lima/templates/_images/ubuntu.yaml systemd.default_device_timeout_sec=600 aarch64
     - name: Install
       run: sudo make install
+    - name: Make /usr/local/libexec writable for Homebrew
+      # `sudo make install` creates /usr/local/libexec owned by root, and Homebrew refuses to install
+      # anything when it is not writable by the user. Only the directory itself is chowned, the files
+      # of Lima under it remain owned by root.
+      if: runner.os == 'macOS'
+      run: sudo chown "$(id -un):admin" /usr/local/libexec
     - name: "Adjust LIMACTL_CREATE_ARGS"
       run: echo "LIMACTL_CREATE_ARGS=${LIMACTL_CREATE_ARGS} --vm-type=qemu --network=lima:shared" >>$GITHUB_ENV
     - name: Cache image used by default .yaml
       uses: $/.github/actions/setup_cache_for_template
       with:
         template: templates/default.yaml
+    - name: Pin Homebrew and homebrew/core
+      if: runner.os == 'macOS'
+      run: ./hack/brew-pin.sh "${BREW_VERSION}" "${BREW_CORE_COMMIT}"
     - name: Install test dependencies (macOS)
       if: runner.os == 'macOS'
       run: brew install qemu bash coreutils w3m
@@ -622,6 +644,8 @@ jobs:
       uses: $/.github/actions/setup_cache_for_template
       with:
         template: https://raw.githubusercontent.com/lima-vm/lima/${{ matrix.oldver }}/examples/ubuntu-lts.yaml
+    - name: Pin Homebrew and homebrew/core
+      run: ./hack/brew-pin.sh "${BREW_VERSION}" "${BREW_CORE_COMMIT}"
     - name: Install test dependencies
       run: |
         brew install bash coreutils
@@ -672,6 +696,8 @@ jobs:
       uses: $/.github/actions/setup_cache_for_template
       with:
         template: ${{ runner.temp }}/default.yaml
+    - name: Pin Homebrew and homebrew/core
+      run: ./hack/brew-pin.sh "${BREW_VERSION}" "${BREW_CORE_COMMIT}"
     - name: Install test dependencies
       run: brew install qemu bash coreutils
     - name: Test
@@ -718,6 +744,8 @@ jobs:
       uses: $/.github/actions/setup_cache_for_template
       with:
         template: templates/${{ matrix.template }}
+    - name: Pin Homebrew and homebrew/core
+      run: ./hack/brew-pin.sh "${BREW_VERSION}" "${BREW_CORE_COMMIT}"
     - name: Install test dependencies
       run: brew install bash coreutils w3m socat
     - name: Uninstall qemu
