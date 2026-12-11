@@ -183,6 +183,7 @@ help-artifact:
 	@echo
 	@echo  'Targets for miscellaneous artifacts:'
 	@echo  '- artifacts-jsonschema      : Build artifacts for schema-limayaml.json'
+	@echo  '- artifacts-source          : Build source archive from HEAD'
 	@echo  '- artifacts-misc            : Build artifacts for go.mod, go.sum, and vendor'
 
 ################################################################################
@@ -887,6 +888,14 @@ artifact-%: $$(call generate_manpages_if_needed)
 .PHONY: artifacts-jsonschema
 artifacts-jsonschema: schema-limayaml.json | _artifacts
 	$(CP) $^ _artifacts/
+
+.PHONY: artifacts-source
+artifacts-source: | _artifacts
+	# Use committed contents and timestamps, and fixed permissions for reproducibility.
+	git -c tar.umask=0022 archive --format=tar --prefix=lima-$(VERSION_TRIMMED)/ \
+		--output=_artifacts/lima-$(VERSION_TRIMMED).tar HEAD
+	# Omit the original filename and timestamp from the gzip header.
+	gzip -6 -n -f _artifacts/lima-$(VERSION_TRIMMED).tar
 
 .PHONY: artifacts-misc
 artifacts-misc: sbom | _artifacts
