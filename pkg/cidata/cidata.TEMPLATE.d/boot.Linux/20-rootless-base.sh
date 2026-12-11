@@ -39,6 +39,13 @@ export CONTAINERD_SNAPSHOTTER
 EOF
 		fi
 		cat >>"${LIMA_CIDATA_HOME}/$f" <<EOF
+# XDG_RUNTIME_DIR is not set when the SSH session is not registered to systemd-logind,
+# e.g., on the first boot of Amazon Linux 2027, where 30-install-packages.sh installs pam_systemd.so
+# after the host agent has already opened the persistent SSH session.
+if [ -z "\${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/\$(id -u)" ]; then
+	XDG_RUNTIME_DIR="/run/user/\$(id -u)"
+	export XDG_RUNTIME_DIR
+fi
 # Lima END
 EOF
 		chown "${LIMA_CIDATA_USER}" "${LIMA_CIDATA_HOME}/$f"
