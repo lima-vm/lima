@@ -36,20 +36,20 @@ type forwardCall struct {
 }
 
 // stubForwardSSH replaces the package-level forwardSSH with a stub that
-// records calls and optionally runs hook on every call. It returns an
-// accessor for the recorded calls and a restore function.
-func stubForwardSSH(t *testing.T, hook func(verb string)) (calls func() []forwardCall, restore func()) {
+// records each call and, if hook is set, runs it and returns its error. It
+// returns an accessor for the recorded calls and a restore function.
+func stubForwardSSH(t *testing.T, hook func(verb string) error) (calls func() []forwardCall, restore func()) {
 	t.Helper()
 	var mu sync.Mutex
 	var recorded []forwardCall
 	orig := forwardSSH
 	forwardSSH = func(_ context.Context, _ *ssh.SSHConfig, _ string, _ int, local, _, verb string, _ bool) error {
-		if hook != nil {
-			hook(verb)
-		}
 		mu.Lock()
 		recorded = append(recorded, forwardCall{verb: verb, local: local})
 		mu.Unlock()
+		if hook != nil {
+			return hook(verb)
+		}
 		return nil
 	}
 	return func() []forwardCall {
@@ -158,7 +158,7 @@ func TestGuestAgentSockForward_SerializedUnderContention(t *testing.T) {
 		active    int
 		maxActive int
 	)
-	hook := func(_ string) {
+	hook := func(_ string) error {
 		mu.Lock()
 		active++
 		if active > maxActive {
@@ -170,6 +170,7 @@ func TestGuestAgentSockForward_SerializedUnderContention(t *testing.T) {
 		mu.Lock()
 		active--
 		mu.Unlock()
+		return nil
 	}
 
 	_, restore := stubForwardSSH(t, hook)

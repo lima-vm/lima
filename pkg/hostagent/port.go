@@ -126,15 +126,16 @@ func (pf *portForwarder) OnEvent(ctx context.Context, ev *api.Event) {
 			continue
 		}
 		logrus.Infof("Stopping forwarding TCP from %s to %s", remote, local)
+		if err := forwardTCP(ctx, pf.sshConfig, sshAddress, sshPort, local, remote, verbCancel); err != nil {
+			logrus.WithError(err).Warnf("failed to stop forwarding tcp port %d", f.Port)
+			continue
+		}
 		pf.emitEvent(&events.PortForwardEvent{
 			Type:      events.PortForwardEventStopping,
 			Protocol:  "tcp",
 			GuestAddr: remote,
 			HostAddr:  local,
 		})
-		if err := forwardTCP(ctx, pf.sshConfig, sshAddress, sshPort, local, remote, verbCancel); err != nil {
-			logrus.WithError(err).Warnf("failed to stop forwarding tcp port %d", f.Port)
-		}
 	}
 	for _, f := range ev.AddedLocalPorts {
 		if f.Protocol != "tcp" {
@@ -152,6 +153,17 @@ func (pf *portForwarder) OnEvent(ctx context.Context, ev *api.Event) {
 			}
 			continue
 		}
+		if err := forwardTCP(ctx, pf.sshConfig, sshAddress, sshPort, local, remote, verbForward); err != nil {
+			logrus.WithError(err).Warnf("failed to set up forwarding tcp port %d (negligible if already forwarded)", f.Port)
+			pf.emitEvent(&events.PortForwardEvent{
+				Type:      events.PortForwardEventFailed,
+				Protocol:  "tcp",
+				GuestAddr: remote,
+				HostAddr:  local,
+				Error:     err.Error(),
+			})
+			continue
+		}
 		logrus.Infof("Forwarding TCP from %s to %s", remote, local)
 		pf.emitEvent(&events.PortForwardEvent{
 			Type:      events.PortForwardEventForwarding,
@@ -159,8 +171,5 @@ func (pf *portForwarder) OnEvent(ctx context.Context, ev *api.Event) {
 			GuestAddr: remote,
 			HostAddr:  local,
 		})
-		if err := forwardTCP(ctx, pf.sshConfig, sshAddress, sshPort, local, remote, verbForward); err != nil {
-			logrus.WithError(err).Warnf("failed to set up forwarding tcp port %d (negligible if already forwarded)", f.Port)
-		}
 	}
 }

@@ -365,10 +365,12 @@ func (a *HostAgent) emitEvent(_ context.Context, ev events.Event) {
 
 	a.statusMu.Lock()
 	a.currentStatus = ev.Status
-	// RequirementProgress is a one-shot transition signal: it must not be
-	// replayed on subsequent unrelated events (port forwards, vsock, etc.),
-	// otherwise the limactl-side renderer would re-emit the pending "🕐 …"
-	// line every time some other event fires while a check is in progress.
+	// Each of these fields describes one event, and limactl prints every field
+	// that an event has. So a later event that repeated one of them would make
+	// limactl print the old event again.
+	a.currentStatus.CloudInitProgress = nil
+	a.currentStatus.PortForward = nil
+	a.currentStatus.Vsock = nil
 	a.currentStatus.RequirementProgress = nil
 	a.statusMu.Unlock()
 

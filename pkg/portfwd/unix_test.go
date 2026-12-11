@@ -58,20 +58,20 @@ func echoUnixListener(t *testing.T, sockPath string) net.Listener {
 	return ln
 }
 
-func dialWithRetry(t *testing.T, hostSocket string) net.Conn {
+func dialWithRetry(t *testing.T, network, address string) net.Conn {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	var lastErr error
 	for time.Now().Before(deadline) {
 		var dialer net.Dialer
-		conn, err := dialer.DialContext(t.Context(), "unix", hostSocket)
+		conn, err := dialer.DialContext(t.Context(), network, address)
 		if err == nil {
 			return conn
 		}
 		lastErr = err
 		time.Sleep(20 * time.Millisecond)
 	}
-	assert.NilError(t, lastErr, "could not dial %s", hostSocket)
+	assert.NilError(t, lastErr, "could not dial %s", address)
 	return nil
 }
 
@@ -90,7 +90,7 @@ func TestForwardUnixProxiesData(t *testing.T) {
 	defer fw.Close()
 	fw.ForwardStatic(t.Context(), DialContextToGRPCTunnel(getClient), "unix", hostSocket, guestSocket)
 
-	conn := dialWithRetry(t, hostSocket)
+	conn := dialWithRetry(t, "unix", hostSocket)
 	defer conn.Close()
 
 	payload := []byte("hello from the host")
@@ -120,7 +120,7 @@ func TestForwardUnixIsIdempotent(t *testing.T) {
 	fw.ForwardStatic(t.Context(), dialContext, "unix", hostSocket, guestSocket)
 	fw.ForwardStatic(t.Context(), dialContext, "unix", hostSocket, guestSocket)
 
-	conn := dialWithRetry(t, hostSocket)
+	conn := dialWithRetry(t, "unix", hostSocket)
 	defer conn.Close()
 
 	payload := []byte("still works")
@@ -149,13 +149,13 @@ func TestForwardUnixDoesNotReplaceExistingHostSocket(t *testing.T) {
 	dialContext := DialContextToGRPCTunnel(getClient)
 	fw.ForwardStatic(t.Context(), dialContext, "unix", hostSocket, guestSocket)
 
-	conn := dialWithRetry(t, hostSocket)
+	conn := dialWithRetry(t, "unix", hostSocket)
 	conn.Close()
 
 	// a conflicting target must not unlink the listener
-	fw.closableListeners.forwardUnix(t.Context(), dialContext, hostSocket, filepath.Join(dir, "other.sock"))
+	fw.staticListeners.forwardUnix(t.Context(), dialContext, hostSocket, filepath.Join(dir, "other.sock"))
 
-	conn = dialWithRetry(t, hostSocket)
+	conn = dialWithRetry(t, "unix", hostSocket)
 	defer conn.Close()
 
 	payload := []byte("original target")
@@ -182,7 +182,7 @@ func TestForwardUnixClosedOnForwarderClose(t *testing.T) {
 	fw := NewPortForwarder(nil, false, false, nil)
 	fw.ForwardStatic(t.Context(), DialContextToGRPCTunnel(getClient), "unix", hostSocket, guestSocket)
 
-	conn := dialWithRetry(t, hostSocket)
+	conn := dialWithRetry(t, "unix", hostSocket)
 	conn.Close()
 
 	assert.NilError(t, fw.Close())
