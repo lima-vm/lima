@@ -27,7 +27,7 @@ func TestCheckExternalUsernetDaemon(t *testing.T) {
 
 	nwCfg := networks.Config{Networks: map[string]networks.Network{
 		"builtin": {Mode: networks.ModeUserV2},
-		"vpn":     {Mode: networks.ModeUserV2, Daemon: "/usr/local/libexec/vpn-usernet"},
+		"vpn":     {Mode: networks.ModeUserV2, Daemon: "vpn"},
 	}}
 
 	cases := []struct {

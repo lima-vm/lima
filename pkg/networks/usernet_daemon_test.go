@@ -25,26 +25,31 @@ func rootOwnedExecutable(t *testing.T) string {
 	return p
 }
 
-func TestUsernetDaemon(t *testing.T) {
-	exe := rootOwnedExecutable(t)
+// setLibexecLima makes libexecLima return dirs for the duration of the test.
+func setLibexecLima(t *testing.T, dirs ...string) {
+	t.Helper()
+	orig := libexecLima
+	libexecLima = func() ([]string, error) { return dirs, nil }
+	t.Cleanup(func() { libexecLima = orig })
+}
 
-	userOwned := filepath.Join(t.TempDir(), "daemon")
-	assert.NilError(t, os.WriteFile(userOwned, []byte("#!/bin/sh\n"), 0o755))
+func TestUsernetDaemon(t *testing.T) {
+	dir := t.TempDir()
+	assert.NilError(t, os.WriteFile(filepath.Join(dir, UsernetDaemonPrefix+"vpn"), []byte("#!/bin/sh\n"), 0o755))
+	setLibexecLima(t, dir)
 
 	cases := []struct {
 		name       string
 		network    Network
-		want       string
 		wantErr    string
 		skipAsRoot bool
 	}{
 		{name: "built-in", network: Network{Mode: ModeUserV2}},
-		{name: "external", network: Network{Mode: ModeUserV2, Daemon: exe}, want: exe},
-		{name: "relative", network: Network{Mode: ModeUserV2, Daemon: "bin/daemon"}, wantErr: "not an absolute path"},
-		{name: "missing", network: Network{Mode: ModeUserV2, Daemon: "/nonexistent/daemon"}, wantErr: "no such file"},
-		{name: "directory", network: Network{Mode: ModeUserV2, Daemon: filepath.Dir(exe)}, wantErr: "not an executable regular file"},
-		{name: "wrong mode", network: Network{Mode: ModeShared, Daemon: exe}, wantErr: "only supported for mode"},
-		{name: "not root-owned", network: Network{Mode: ModeUserV2, Daemon: userOwned}, wantErr: "is not owned by", skipAsRoot: true},
+		{name: "path", network: Network{Mode: ModeUserV2, Daemon: "/usr/local/libexec/vpn"}, wantErr: "not a valid plugin name"},
+		{name: "parent", network: Network{Mode: ModeUserV2, Daemon: "../vpn"}, wantErr: "not a valid plugin name"},
+		{name: "missing", network: Network{Mode: ModeUserV2, Daemon: "other"}, wantErr: "not found"},
+		{name: "wrong mode", network: Network{Mode: ModeShared, Daemon: "vpn"}, wantErr: "only supported for mode"},
+		{name: "not root-owned", network: Network{Mode: ModeUserV2, Daemon: "vpn"}, wantErr: "is not owned by", skipAsRoot: true},
 	}
 
 	for _, tc := range cases {
@@ -59,9 +64,26 @@ func TestUsernetDaemon(t *testing.T) {
 				return
 			}
 			assert.NilError(t, err)
-			assert.Equal(t, got, tc.want)
+			assert.Equal(t, got, "")
 		})
 	}
+}
+
+func TestUsernetDaemonPath(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	want := filepath.Join(second, UsernetDaemonPrefix+"vpn")
+	assert.NilError(t, os.WriteFile(want, []byte("#!/bin/sh\n"), 0o755))
+	setLibexecLima(t, first, second)
+
+	got, err := usernetDaemonPath("vpn")
+	assert.NilError(t, err)
+	assert.Equal(t, got, want)
+}
+
+func TestValidateExecutablePath(t *testing.T) {
+	exe := rootOwnedExecutable(t)
+	assert.NilError(t, validateExecutablePath(exe))
+	assert.ErrorContains(t, validateExecutablePath(filepath.Dir(exe)), "not an executable regular file")
 }
 
 func TestUsernetDaemonUndefinedNetwork(t *testing.T) {
