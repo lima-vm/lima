@@ -40,6 +40,7 @@ fi
 
 REMOUNT_VIRTIOFS=0
 RELOAD_NETFILTER_MODULES=0
+INSTALL_SYSTEMD_PAM=0
 
 if head -c 4 "$(command -v apt-get)" | grep -qP '\x7fELF' >/dev/null 2>&1; then
 	pkgs=""
@@ -90,6 +91,12 @@ elif command -v dnf >/dev/null 2>&1; then
 	fi
 	if ! command -v rsync >/dev/null 2>&1; then
 		pkgs="${pkgs} rsync"
+	fi
+	# Amazon Linux 2027 does not install pam_systemd.so by default, so user@.service fails with
+	# "$XDG_RUNTIME_DIR is not set", and SSH sessions are not registered to systemd-logind.
+	if command -v systemctl >/dev/null 2>&1 && ! ls /usr/lib*/security/pam_systemd.so >/dev/null 2>&1; then
+		pkgs="${pkgs} systemd-pam"
+		INSTALL_SYSTEMD_PAM=1
 	fi
 	# Rootless iptables-nft cannot autoload the comment match: https://github.com/lima-vm/lima/issues/5623
 	if [ "${INSTALL_IPTABLES}" = 1 ] && command -v modprobe >/dev/null 2>&1; then
@@ -142,6 +149,14 @@ elif command -v dnf >/dev/null 2>&1; then
 			dnf install ${dnf_install_flags} oracle-epel-release-el${oraclelinux_version_major}
 			dnf config-manager --disable "$oraclelinux_epel_repo" >/dev/null 2>&1 || true
 			epel_install_flags="${epel_install_flags} --enablerepo $oraclelinux_epel_repo"
+		elif grep -q "^Amazon Linux release" /etc/system-release; then
+			if [ -n "${extrapkgs}" ]; then
+				# fuse-sshfs is provided by the SPAL (Supplementary Packages for Amazon Linux) repository
+				# shellcheck disable=SC2086
+				dnf install ${dnf_install_flags} spal-release
+				dnf config-manager setopt amazonlinux-spal.enabled=0 >/dev/null 2>&1 || true
+				epel_install_flags="${epel_install_flags} --enablerepo amazonlinux-spal"
+			fi
 		elif grep -q -E "release (9|10)" /etc/system-release; then
 			# shellcheck disable=SC2086
 			dnf install ${dnf_install_flags} epel-release
@@ -168,6 +183,14 @@ elif command -v dnf >/dev/null 2>&1; then
 		if [ -n "${pkgs}" ]; then
 			# shellcheck disable=SC2086
 			dnf install ${dnf_install_flags} ${pkgs}
+		fi
+		if [ "${INSTALL_SYSTEMD_PAM}" = 1 ]; then
+			# user@.service was already started (and failed) by "loginctl enable-linger" in 20-rootless-base.sh
+			systemctl restart "user@${LIMA_CIDATA_UID}.service"
+			# The SSH sessions opened so far, including the ControlMaster of the host agent, lack XDG_RUNTIME_DIR.
+			# Terminate them so that the host reconnects with a session registered to systemd-logind.
+			# This has to be done before installing fuse-sshfs (extrapkgs), so that reverse-sshfs mounts are not terminated.
+			pkill -u "${LIMA_CIDATA_UID}" -x 'sshd|sshd-session' || true
 		fi
 		if [ -n "${extrapkgs}" ]; then
 			# shellcheck disable=SC2086
