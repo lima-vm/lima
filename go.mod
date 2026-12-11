@@ -10,7 +10,7 @@ require (
 	github.com/lima-vm/sshocker v0.3.11 // gomodjail:unconfined
 	golang.org/x/crypto v0.60.0 // gomodjail:unconfined
 	golang.org/x/image v0.48.0
-	golang.org/x/net v0.63.0 // gomodjail:unconfined
+	golang.org/x/net v0.64.0 // gomodjail:unconfined
 	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.51.0 // gomodjail:unconfined
 	golang.org/x/text v0.44.0
