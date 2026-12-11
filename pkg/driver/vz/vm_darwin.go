@@ -726,38 +726,45 @@ func attachDisks(ctx context.Context, inst *limatype.Instance, vmConfig *vz.Virt
 	return nil
 }
 
-func attachDisplay(inst *limatype.Instance, vmConfig *vz.VirtualMachineConfiguration) error {
-	switch *inst.Config.Video.Display {
+func hasGraphicsDevice(videoDisplay string) (bool, error) {
+	switch videoDisplay {
 	case "vz", "default", "headless":
-		var graphicsDeviceConfiguration vz.GraphicsDeviceConfiguration
-		if *inst.Config.OS == limatype.DARWIN {
-			var err error
-			graphicsDeviceConfiguration, err = newMacGraphicsDeviceConfiguration(1920, 1200, 80)
-			if err != nil {
-				return err
-			}
-		} else {
-			var err error
-			graphicsDeviceConfiguration, err = vz.NewVirtioGraphicsDeviceConfiguration()
-			if err != nil {
-				return err
-			}
-			scanoutConfiguration, err := vz.NewVirtioGraphicsScanoutConfiguration(1920, 1200)
-			if err != nil {
-				return err
-			}
-			graphicsDeviceConfiguration.(*vz.VirtioGraphicsDeviceConfiguration).SetScanouts(scanoutConfiguration)
-		}
-
-		vmConfig.SetGraphicsDevicesVirtualMachineConfiguration([]vz.GraphicsDeviceConfiguration{
-			graphicsDeviceConfiguration,
-		})
-		return nil
+		return true, nil
 	case "none":
-		return nil
+		return false, nil
 	default:
-		return fmt.Errorf("unexpected video display %#q", *inst.Config.Video.Display)
+		return false, fmt.Errorf("unexpected video display %#q", videoDisplay)
 	}
+}
+
+func attachDisplay(inst *limatype.Instance, vmConfig *vz.VirtualMachineConfiguration) error {
+	if attach, err := hasGraphicsDevice(*inst.Config.Video.Display); err != nil || !attach {
+		return err
+	}
+	var graphicsDeviceConfiguration vz.GraphicsDeviceConfiguration
+	if *inst.Config.OS == limatype.DARWIN {
+		var err error
+		graphicsDeviceConfiguration, err = newMacGraphicsDeviceConfiguration(1920, 1200, 80)
+		if err != nil {
+			return err
+		}
+	} else {
+		var err error
+		graphicsDeviceConfiguration, err = vz.NewVirtioGraphicsDeviceConfiguration()
+		if err != nil {
+			return err
+		}
+		scanoutConfiguration, err := vz.NewVirtioGraphicsScanoutConfiguration(1920, 1200)
+		if err != nil {
+			return err
+		}
+		graphicsDeviceConfiguration.(*vz.VirtioGraphicsDeviceConfiguration).SetScanouts(scanoutConfiguration)
+	}
+
+	vmConfig.SetGraphicsDevicesVirtualMachineConfiguration([]vz.GraphicsDeviceConfiguration{
+		graphicsDeviceConfiguration,
+	})
+	return nil
 }
 
 func directorySharingDevicesGeneric(origMounts []limatype.Mount) ([]vz.DirectorySharingDeviceConfiguration, error) {

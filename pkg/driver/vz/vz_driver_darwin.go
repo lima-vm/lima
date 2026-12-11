@@ -485,9 +485,12 @@ func (l *LimaVzDriver) createDiskMacOSGuest(ctx context.Context) error {
 	return nil
 }
 
+const vzErrorDomain = "VZErrorDomain"
+
 func macOSInstallError(err error, videoDisplay string) error {
-	if videoDisplay == "none" {
-		return fmt.Errorf("failed to install macOS: %w (hint: some macOS versions need the display device to install; try setting `video.display` to `headless`)", err)
+	var nsErr *vz.NSError
+	if videoDisplay == "none" && errors.As(err, &nsErr) && nsErr.Domain == vzErrorDomain && nsErr.Code == int(vz.ErrorInstallationFailed) {
+		return fmt.Errorf("failed to install macOS: %w (hint: the installer may need the display device; delete the instance and create it again with `video.display` set to `headless`)", err)
 	}
 	return fmt.Errorf("failed to install macOS: %w", err)
 }
