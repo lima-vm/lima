@@ -10,7 +10,6 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"maps"
 	"net"
 	"os"
 	"os/user"
@@ -35,6 +34,7 @@ import (
 	. "github.com/lima-vm/lima/v2/pkg/must"
 	"github.com/lima-vm/lima/v2/pkg/networks"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
+	"github.com/lima-vm/lima/v2/pkg/reflectutil"
 	"github.com/lima-vm/lima/v2/pkg/version"
 )
 
@@ -141,70 +141,106 @@ func defaultGuestInstallPrefix() string {
 	return "/usr/local"
 }
 
+// fieldsNotMergedByReflection lists the fields of [limatype.LimaYAML] that must not be merged by
+// [reflectutil.MergeFields] in [FillDefault].
+var fieldsNotMergedByReflection = []string{
+	// The base templates of y are resolved (embedded) by pkg/limatmpl before FillDefault is called,
+	// and the ones left unresolved (`template:` URLs) are still consulted by drivers (e.g. krunkit).
+	// The base templates of d and o are never resolved, so they must not be listed in y.
+	"Base",
+
+	// minimumLimaVersion is a requirement of the template itself, so it is checked against y only.
+	// The pointer merge would let d or o replace the requirement of y with a lower version;
+	// pkg/limatmpl takes the highest version when embedding base templates.
+	"MinimumLimaVersion",
+
+	// Mounts and networks are appended in d, y, o order (not o, y, d), and an entry with the same mount point
+	// or interface name is combined into the previous one, field by field.
+	"Mounts",
+	"Networks",
+
+	// DNS lists are not appended: the one with the highest priority is picked,
+	// as mixing up the name servers of different configurations makes no sense.
+	"DNS",
+
+	// Deprecated in favor of vmOpts.qemu.cpuType and vmOpts.vz.rosetta.
+	// The drivers only migrate the values of y; the values of d and o have been ignored since Lima v2.0.0,
+	// and merging them would revive stale settings in default.yaml and override.yaml.
+	"CPUType",
+	"Rosetta",
+}
+
+// builtinDefaults returns the built-in default values that do not depend on other fields.
+// Fields whose defaults depend on other fields (or on the host) are filled in FillDefault directly.
+func builtinDefaults() *limatype.LimaYAML {
+	return &limatype.LimaYAML{
+		Audio: limatype.Audio{
+			Device:     new(""),
+			Interface:  new(""),
+			Microphone: new(false),
+		},
+		Firmware: limatype.Firmware{
+			LegacyBIOS: new(false),
+		},
+		SSH: limatype.SSH{
+			LocalPort:         new(0),     // the actual port is filled by the hostagent
+			LoadDotSSHPubKeys: new(false), // was true before Lima v1.0
+			ForwardAgent:      new(false),
+			ForwardX11:        new(false),
+			ForwardX11Trusted: new(false),
+			// OverVsock default value depends on the driver; filled in driver-specific FillDefault()
+		},
+		GuestInstallPrefix: new(defaultGuestInstallPrefix()),
+		UpgradePackages:    new(false),
+		Containerd: limatype.Containerd{
+			System: new(false),
+			// User depends on OS and Arch
+		},
+		HostResolver: limatype.HostResolver{
+			// Enabled default value depends on the driver; filled in driver-specific FillDefault()
+			IPv6: new(false),
+		},
+		PropagateProxyEnv: new(true),
+		MountInotify:      new(false),
+		CACertificates: limatype.CACertificates{
+			RemoveDefaults: new(false),
+		},
+		NestedVirtualization: new(false),
+		NetworkOpts: limatype.NetworkOpts{
+			HostLoopback: new(true),
+		},
+		Plain: new(false),
+		TPM:   new(false),
+	}
+}
+
 // FillDefault updates undefined fields in y with defaults from d (or built-in default), and overwrites with values from o.
 // Both d and o may be empty.
 //
-// Maps (`Env`) are being merged: first populated from d, overwritten by y, and again overwritten by o.
-// Slices (e.g. `Mounts`, `Provision`) are appended, starting with o, followed by y, and finally d. This
+// Pointers are picked from the highest priority where the pointer is not nil (o, y, d).
+// Maps (e.g. `Env`) are being merged: first populated from d, overwritten by y, and again overwritten by o.
+// Slices (e.g. `Provision`) are appended, starting with o, followed by y, and finally d. This
 // makes sure o takes priority over y over d, in cases it matters (e.g. `PortForwards`, where the first
 // matching rule terminates the search).
 //
-// Exceptions:
-//   - Mounts are appended in d, y, o order, but "merged" when the Location matches a previous entry;
-//     the highest priority Writable setting wins.
-//   - Networks are appended in d, y, o order
+// Exceptions (see fieldsNotMergedByReflection):
+//   - Base, MinimumLimaVersion, and the deprecated CPUType and Rosetta are taken from y only.
+//   - Mounts are appended in d, y, o order, but "merged" when the mount point matches a previous entry;
+//     the highest priority setting of each field wins.
+//   - Networks are appended in d, y, o order, but "merged" when the interface name matches a previous entry.
 //   - DNS are picked from the highest priority where DNS is not empty.
-//   - CACertificates Files and Certs are uniquely appended in d, y, o order
+//   - CACertificates Files and Certs are deduplicated after being appended.
 func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath string, warn bool) {
 	instDir := filepath.Dir(filePath)
 
 	existingLimaVersion := ExistingLimaVersion(instDir)
 
+	reflectutil.MergeFields(y, d, o, fieldsNotMergedByReflection...)
+	reflectutil.FillNilPointers(y, builtinDefaults())
+
 	// OS has to be resolved before User
-	if y.OS == nil {
-		y.OS = d.OS
-	}
-	if o.OS != nil {
-		y.OS = o.OS
-	}
 	y.OS = new(ResolveOS(y.OS))
 
-	if y.User.Name == nil {
-		y.User.Name = d.User.Name
-	}
-	if y.User.Comment == nil {
-		y.User.Comment = d.User.Comment
-	}
-	if y.User.Home == nil {
-		y.User.Home = d.User.Home
-	}
-	if y.User.Shell == nil {
-		y.User.Shell = d.User.Shell
-	}
-	if y.User.UID == nil {
-		y.User.UID = d.User.UID
-	}
-	if y.User.PasswordlessSudo == nil {
-		y.User.PasswordlessSudo = d.User.PasswordlessSudo
-	}
-	if o.User.Name != nil {
-		y.User.Name = o.User.Name
-	}
-	if o.User.Comment != nil {
-		y.User.Comment = o.User.Comment
-	}
-	if o.User.Home != nil {
-		y.User.Home = o.User.Home
-	}
-	if o.User.Shell != nil {
-		y.User.Shell = o.User.Shell
-	}
-	if o.User.UID != nil {
-		y.User.UID = o.User.UID
-	}
-	if o.User.PasswordlessSudo != nil {
-		y.User.PasswordlessSudo = o.User.PasswordlessSudo
-	}
 	if y.User.Name == nil {
 		y.User.Name = new(osutil.LimaUser(ctx, existingLimaVersion, warn, y.OS).Username)
 		warn = false
@@ -243,7 +279,7 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 
 	// fallback to nopasswd
 	if y.User.PasswordlessSudo == nil {
-		if y.OS != nil && *y.OS == limatype.DARWIN {
+		if *y.OS == limatype.DARWIN {
 			y.User.PasswordlessSudo = new(false)
 		} else {
 			y.User.PasswordlessSudo = new(true)
@@ -255,22 +291,8 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		logrus.WithError(err).Warnf("Couldn't process `user.home` value %#q as a template", *y.User.Home)
 	}
 
-	if y.VMType == nil {
-		y.VMType = d.VMType
-	}
-	if o.VMType != nil {
-		y.VMType = o.VMType
-	}
-
-	if y.Arch == nil {
-		y.Arch = d.Arch
-	}
-	if o.Arch != nil {
-		y.Arch = o.Arch
-	}
 	y.Arch = new(ResolveArch(y.Arch))
 
-	y.Images = slices.Concat(o.Images, y.Images, d.Images)
 	for i := range y.Images {
 		img := &y.Images[i]
 		if img.Arch == "" {
@@ -284,97 +306,19 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		}
 	}
 
-	if y.CPUs == nil {
-		y.CPUs = d.CPUs
-	}
-	if o.CPUs != nil {
-		y.CPUs = o.CPUs
-	}
 	if y.CPUs == nil || *y.CPUs == 0 {
 		y.CPUs = new(defaultCPUs())
-	}
-
-	if y.Memory == nil {
-		y.Memory = d.Memory
-	}
-	if o.Memory != nil {
-		y.Memory = o.Memory
 	}
 	if y.Memory == nil || *y.Memory == "" {
 		y.Memory = new(defaultMemoryAsString())
 	}
-
-	if y.Disk == nil {
-		y.Disk = d.Disk
-	}
-	if o.Disk != nil {
-		y.Disk = o.Disk
-	}
 	if y.Disk == nil || *y.Disk == "" {
 		y.Disk = new(defaultDiskSizeAsString())
-	}
-
-	y.AdditionalDisks = slices.Concat(o.AdditionalDisks, y.AdditionalDisks, d.AdditionalDisks)
-	y.BlockDevices = slices.Concat(o.BlockDevices, y.BlockDevices, d.BlockDevices)
-
-	if y.Audio.Device == nil {
-		y.Audio.Device = d.Audio.Device
-	}
-	if o.Audio.Device != nil {
-		y.Audio.Device = o.Audio.Device
-	}
-	if y.Audio.Device == nil {
-		y.Audio.Device = new("")
-	}
-
-	if y.Audio.Interface == nil {
-		y.Audio.Interface = d.Audio.Interface
-	}
-	if o.Audio.Interface != nil {
-		y.Audio.Interface = o.Audio.Interface
-	}
-	if y.Audio.Interface == nil {
-		y.Audio.Interface = new("")
-	}
-
-	if y.Audio.Microphone == nil {
-		y.Audio.Microphone = d.Audio.Microphone
-	}
-	if o.Audio.Microphone != nil {
-		y.Audio.Microphone = o.Audio.Microphone
-	}
-	if y.Audio.Microphone == nil {
-		y.Audio.Microphone = new(false)
-	}
-
-	if y.Video.Display == nil {
-		y.Video.Display = d.Video.Display
-	}
-	if o.Video.Display != nil {
-		y.Video.Display = o.Video.Display
 	}
 	if y.Video.Display == nil || *y.Video.Display == "" {
 		y.Video.Display = new("none")
 	}
 
-	if y.Video.VNC.Display == nil {
-		y.Video.VNC.Display = d.Video.VNC.Display
-	}
-	if o.Video.VNC.Display != nil {
-		y.Video.VNC.Display = o.Video.VNC.Display
-	}
-
-	if y.Firmware.LegacyBIOS == nil {
-		y.Firmware.LegacyBIOS = d.Firmware.LegacyBIOS
-	}
-	if o.Firmware.LegacyBIOS != nil {
-		y.Firmware.LegacyBIOS = o.Firmware.LegacyBIOS
-	}
-	if y.Firmware.LegacyBIOS == nil {
-		y.Firmware.LegacyBIOS = new(false)
-	}
-
-	y.Firmware.Images = slices.Concat(o.Firmware.Images, y.Firmware.Images, d.Firmware.Images)
 	for i := range y.Firmware.Images {
 		f := &y.Firmware.Images[i]
 		if f.Arch == "" {
@@ -383,72 +327,8 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 	}
 
 	if y.TimeZone == nil {
-		y.TimeZone = d.TimeZone
-	}
-	if o.TimeZone != nil {
-		y.TimeZone = o.TimeZone
-	}
-	if y.TimeZone == nil {
 		y.TimeZone = new(hostTimeZone())
 	}
-
-	if y.SSH.LocalPort == nil {
-		y.SSH.LocalPort = d.SSH.LocalPort
-	}
-	if o.SSH.LocalPort != nil {
-		y.SSH.LocalPort = o.SSH.LocalPort
-	}
-	if y.SSH.LocalPort == nil {
-		// y.SSH.LocalPort value is not filled here (filled by the hostagent)
-		y.SSH.LocalPort = new(0)
-	}
-	if y.SSH.LoadDotSSHPubKeys == nil {
-		y.SSH.LoadDotSSHPubKeys = d.SSH.LoadDotSSHPubKeys
-	}
-	if o.SSH.LoadDotSSHPubKeys != nil {
-		y.SSH.LoadDotSSHPubKeys = o.SSH.LoadDotSSHPubKeys
-	}
-	if y.SSH.LoadDotSSHPubKeys == nil {
-		y.SSH.LoadDotSSHPubKeys = new(false) // was true before Lima v1.0
-	}
-
-	if y.SSH.ForwardAgent == nil {
-		y.SSH.ForwardAgent = d.SSH.ForwardAgent
-	}
-	if o.SSH.ForwardAgent != nil {
-		y.SSH.ForwardAgent = o.SSH.ForwardAgent
-	}
-	if y.SSH.ForwardAgent == nil {
-		y.SSH.ForwardAgent = new(false)
-	}
-
-	if y.SSH.ForwardX11 == nil {
-		y.SSH.ForwardX11 = d.SSH.ForwardX11
-	}
-	if o.SSH.ForwardX11 != nil {
-		y.SSH.ForwardX11 = o.SSH.ForwardX11
-	}
-	if y.SSH.ForwardX11 == nil {
-		y.SSH.ForwardX11 = new(false)
-	}
-
-	if y.SSH.ForwardX11Trusted == nil {
-		y.SSH.ForwardX11Trusted = d.SSH.ForwardX11Trusted
-	}
-	if o.SSH.ForwardX11Trusted != nil {
-		y.SSH.ForwardX11Trusted = o.SSH.ForwardX11Trusted
-	}
-	if y.SSH.ForwardX11Trusted == nil {
-		y.SSH.ForwardX11Trusted = new(false)
-	}
-
-	if y.SSH.OverVsock == nil {
-		y.SSH.OverVsock = d.SSH.OverVsock
-	}
-	if o.SSH.OverVsock != nil {
-		y.SSH.OverVsock = o.SSH.OverVsock
-	}
-	// y.SSH.OverVsock default value depends on the driver; filled in driver-specific FillDefault()
 
 	// The deprecated environment variable LIMA_SSH_OVER_VSOCK takes precedence over .ssh.overVsock
 	if envVar := os.Getenv("LIMA_SSH_OVER_VSOCK"); envVar != "" {
@@ -462,14 +342,6 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		}
 	}
 
-	hosts := make(map[string]string)
-	// Values can be either names or IP addresses. Name values are canonicalized in the hostResolver.
-	maps.Copy(hosts, d.HostResolver.Hosts)
-	maps.Copy(hosts, y.HostResolver.Hosts)
-	maps.Copy(hosts, o.HostResolver.Hosts)
-	y.HostResolver.Hosts = hosts
-
-	y.Provision = slices.Concat(o.Provision, y.Provision, d.Provision)
 	for i := range y.Provision {
 		provision := &y.Provision[i]
 		if provision.Mode == "" {
@@ -543,41 +415,6 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		}
 	}
 
-	if y.GuestInstallPrefix == nil {
-		y.GuestInstallPrefix = d.GuestInstallPrefix
-	}
-	if o.GuestInstallPrefix != nil {
-		y.GuestInstallPrefix = o.GuestInstallPrefix
-	}
-	if y.GuestInstallPrefix == nil {
-		y.GuestInstallPrefix = new(defaultGuestInstallPrefix())
-	}
-
-	if y.UpgradePackages == nil {
-		y.UpgradePackages = d.UpgradePackages
-	}
-	if o.UpgradePackages != nil {
-		y.UpgradePackages = o.UpgradePackages
-	}
-	if y.UpgradePackages == nil {
-		y.UpgradePackages = new(false)
-	}
-
-	if y.Containerd.System == nil {
-		y.Containerd.System = d.Containerd.System
-	}
-	if o.Containerd.System != nil {
-		y.Containerd.System = o.Containerd.System
-	}
-	if y.Containerd.System == nil {
-		y.Containerd.System = new(false)
-	}
-	if y.Containerd.User == nil {
-		y.Containerd.User = d.Containerd.User
-	}
-	if o.Containerd.User != nil {
-		y.Containerd.User = o.Containerd.User
-	}
 	if y.Containerd.User == nil {
 		// nerdctl is a Linux-only container runtime; only default
 		// containerd.user=true when the guest OS is Linux. Otherwise
@@ -594,7 +431,6 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		}
 	}
 
-	y.Containerd.Archives = slices.Concat(o.Containerd.Archives, y.Containerd.Archives, d.Containerd.Archives)
 	if len(y.Containerd.Archives) == 0 {
 		y.Containerd.Archives = defaultContainerdArchives()
 	}
@@ -605,7 +441,6 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		}
 	}
 
-	y.Probes = slices.Concat(o.Probes, y.Probes, d.Probes)
 	for i := range y.Probes {
 		probe := &y.Probes[i]
 		if probe.Mode == "" {
@@ -624,43 +459,13 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		}
 	}
 
-	y.PortForwards = slices.Concat(o.PortForwards, y.PortForwards, d.PortForwards)
 	for i := range y.PortForwards {
 		FillPortForwardDefaults(&y.PortForwards[i], instDir, y.User, y.Param)
 		// After defaults processing the singular HostPort and GuestPort values should not be used again.
 	}
 
-	y.CopyToHost = slices.Concat(o.CopyToHost, y.CopyToHost, d.CopyToHost)
 	for i := range y.CopyToHost {
 		FillCopyToHostDefaults(&y.CopyToHost[i], instDir, y.User, y.Param)
-	}
-
-	if y.HostResolver.Enabled == nil {
-		y.HostResolver.Enabled = d.HostResolver.Enabled
-	}
-	if o.HostResolver.Enabled != nil {
-		y.HostResolver.Enabled = o.HostResolver.Enabled
-	}
-	// y.HostResolver.Enabled default value depends on the driver; filled in driver-specific FillDefault()
-
-	if y.HostResolver.IPv6 == nil {
-		y.HostResolver.IPv6 = d.HostResolver.IPv6
-	}
-	if o.HostResolver.IPv6 != nil {
-		y.HostResolver.IPv6 = o.HostResolver.IPv6
-	}
-	if y.HostResolver.IPv6 == nil {
-		y.HostResolver.IPv6 = new(false)
-	}
-
-	if y.PropagateProxyEnv == nil {
-		y.PropagateProxyEnv = d.PropagateProxyEnv
-	}
-	if o.PropagateProxyEnv != nil {
-		y.PropagateProxyEnv = o.PropagateProxyEnv
-	}
-	if y.PropagateProxyEnv == nil {
-		y.PropagateProxyEnv = new(true)
 	}
 
 	networks := make([]limatype.Network, 0, len(d.Networks)+len(y.Networks)+len(o.Networks))
@@ -707,26 +512,6 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		if nw.Metric == nil {
 			nw.Metric = new(uint32(100))
 		}
-	}
-
-	y.MountTypesUnsupported = slices.Concat(o.MountTypesUnsupported, y.MountTypesUnsupported, d.MountTypesUnsupported)
-
-	// MountType has to be resolved before resolving Mounts
-	if y.MountType == nil {
-		y.MountType = d.MountType
-	}
-	if o.MountType != nil {
-		y.MountType = o.MountType
-	}
-
-	if y.MountInotify == nil {
-		y.MountInotify = d.MountInotify
-	}
-	if o.MountInotify != nil {
-		y.MountInotify = o.MountInotify
-	}
-	if y.MountInotify == nil {
-		y.MountInotify = new(false)
 	}
 
 	// Combine all mounts; highest priority entry determines writable status.
@@ -857,81 +642,8 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		y.DNS = o.DNS
 	}
 
-	env := make(map[string]string)
-	maps.Copy(env, d.Env)
-	maps.Copy(env, y.Env)
-	maps.Copy(env, o.Env)
-	y.Env = env
-
-	param := make(map[string]string)
-	maps.Copy(param, d.Param)
-	maps.Copy(param, y.Param)
-	maps.Copy(param, o.Param)
-	y.Param = param
-
-	vmOpts := make(limatype.VMOpts)
-	maps.Copy(vmOpts, d.VMOpts)
-	maps.Copy(vmOpts, y.VMOpts)
-	maps.Copy(vmOpts, o.VMOpts)
-	y.VMOpts = vmOpts
-
-	if y.CACertificates.RemoveDefaults == nil {
-		y.CACertificates.RemoveDefaults = d.CACertificates.RemoveDefaults
-	}
-	if o.CACertificates.RemoveDefaults != nil {
-		y.CACertificates.RemoveDefaults = o.CACertificates.RemoveDefaults
-	}
-	if y.CACertificates.RemoveDefaults == nil {
-		y.CACertificates.RemoveDefaults = new(false)
-	}
-
-	y.CACertificates.Files = unique(slices.Concat(d.CACertificates.Files, y.CACertificates.Files, o.CACertificates.Files))
-	y.CACertificates.Certs = unique(slices.Concat(d.CACertificates.Certs, y.CACertificates.Certs, o.CACertificates.Certs))
-
-	if y.NestedVirtualization == nil {
-		y.NestedVirtualization = d.NestedVirtualization
-	}
-	if o.NestedVirtualization != nil {
-		y.NestedVirtualization = o.NestedVirtualization
-	}
-	if y.NestedVirtualization == nil {
-		y.NestedVirtualization = new(false)
-	}
-
-	if y.NetworkOpts.HostLoopback == nil {
-		y.NetworkOpts.HostLoopback = d.NetworkOpts.HostLoopback
-	}
-	if o.NetworkOpts.HostLoopback != nil {
-		y.NetworkOpts.HostLoopback = o.NetworkOpts.HostLoopback
-	}
-	if y.NetworkOpts.HostLoopback == nil {
-		y.NetworkOpts.HostLoopback = new(true)
-	}
-
-	if y.Plain == nil {
-		y.Plain = d.Plain
-	}
-	if o.Plain != nil {
-		y.Plain = o.Plain
-	}
-	if y.Plain == nil {
-		y.Plain = new(false)
-	}
-
-	if y.TPM == nil {
-		y.TPM = d.TPM
-	}
-	if o.TPM != nil {
-		y.TPM = o.TPM
-	}
-	if y.TPM == nil {
-		y.TPM = new(false)
-	}
-	osOpts := make(limatype.OsOpts)
-	maps.Copy(osOpts, d.OsOpts)
-	maps.Copy(osOpts, y.OsOpts)
-	maps.Copy(osOpts, o.OsOpts)
-	y.OsOpts = osOpts
+	y.CACertificates.Files = unique(y.CACertificates.Files)
+	y.CACertificates.Certs = unique(y.CACertificates.Certs)
 
 	fixUpForPlainMode(y)
 }
