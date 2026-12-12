@@ -128,8 +128,28 @@ func (v *instancesView) confirmRestart(in *limatype.Instance) {
 	v.s.confirm(fmt.Sprintf("Confirm restart '%s'?", in.Name), func() { v.s.execCmd("restart", in.Name) })
 }
 
+func (v *instancesView) confirmForceStop(in *limatype.Instance) {
+	if in.Status == limatype.StatusStopped {
+		v.s.showStatus(fmt.Sprintf(" '%s' is already stopped.", tview.Escape(in.Name)))
+		return
+	}
+	v.s.confirm(fmt.Sprintf("Force stop '%s'?\nThe instance is killed without a graceful shutdown.", in.Name), func() {
+		v.s.runSuspended(in.Name, func() error {
+			return v.s.runLimactl(nil, "stop", "--force", in.Name)
+		})
+	})
+}
+
 func (v *instancesView) confirmDelete(in *limatype.Instance) {
 	v.s.confirm(fmt.Sprintf("DELETE instance '%s'?\nThis cannot be undone.", in.Name), func() { v.s.execCmd("delete", in.Name) })
+}
+
+func (v *instancesView) confirmForceDelete(in *limatype.Instance) {
+	v.s.confirm(fmt.Sprintf("FORCE DELETE instance '%s'?\nThis cannot be undone.", in.Name), func() {
+		v.s.runSuspended(in.Name, func() error {
+			return v.s.runLimactl(nil, "delete", "--force", in.Name)
+		})
+	})
 }
 
 // actions returns the items of the Edit menu: the actions for the selected instance.
@@ -151,6 +171,7 @@ func (v *instancesView) instanceActions(in *limatype.Instance) []action {
 	return []action{
 		{"Shell", func() { s.execCmd("shell", in.Name) }},
 		{"Start / Stop Toggle", func() { v.toggleStartStop(in) }},
+		{"Force Stop", func() { v.confirmForceStop(in) }},
 		{"Restart", func() { v.confirmRestart(in) }},
 		{"Show Info", func() { v.showInfo(in) }},
 		{"Show Ports", func() { v.showPorts(in) }},
@@ -159,6 +180,7 @@ func (v *instancesView) instanceActions(in *limatype.Instance) []action {
 			s.confirm(fmt.Sprintf("Confirm unprotect '%s'?", in.Name), func() { s.execCmd("unprotect", in.Name) })
 		}},
 		{"Delete", func() { v.confirmDelete(in) }},
+		{"Force Delete", func() { v.confirmForceDelete(in) }},
 	}
 }
 
