@@ -276,19 +276,19 @@ func TestYQExpressions(t *testing.T) {
 			name:        "network vzNAT",
 			args:        []string{"--network", "vzNAT"},
 			newInstance: true,
-			expected:    []string{`.networks += [{"vzNAT": true}] | .networks |= unique_by(.lima)`},
+			expected:    []string{`.networks += [{"vzNAT": true}] | .networks |= unique_by(to_json(0))`},
 		},
 		{
 			name:        "network lima:shared",
 			args:        []string{"--network", "lima:shared"},
 			newInstance: true,
-			expected:    []string{`.networks += [{"lima": "shared"}] | .networks |= unique_by(.lima)`},
+			expected:    []string{`.networks += [{"lima": "shared"}] | .networks |= unique_by(to_json(0))`},
 		},
 		{
 			name:        "multiple networks",
 			args:        []string{"--network", "vzNAT", "--network", "lima:shared", "--network", "lima:bridged"},
 			newInstance: true,
-			expected:    []string{`.networks += [{"vzNAT": true},{"lima": "shared"},{"lima": "bridged"}] | .networks |= unique_by(.lima)`},
+			expected:    []string{`.networks += [{"vzNAT": true},{"lima": "shared"},{"lima": "bridged"}] | .networks |= unique_by(to_json(0))`},
 		},
 		{
 			name:        "nested-virt",
@@ -333,6 +333,109 @@ func TestYQExpressions(t *testing.T) {
 				assert.NilError(t, err)
 				assert.DeepEqual(t, tt.expected, expr)
 			}
+		})
+	}
+}
+
+func TestNetworkYQExpressionKeepsEntriesWithoutLima(t *testing.T) {
+	tests := []struct {
+		name     string
+		args     []string
+		input    string
+		expected string
+	}{
+		{
+			name: "add vzNAT next to lima and socket entries",
+			args: []string{"--network", "vzNAT"},
+			input: `networks:
+- lima: shared
+- socket: /tmp/a.sock
+`,
+			expected: `networks:
+- lima: shared
+- socket: /tmp/a.sock
+- vzNAT: true
+`,
+		},
+		{
+			name: "repeated lima:shared is not duplicated",
+			args: []string{"--network", "lima:shared", "--network", "lima:shared"},
+			input: `networks:
+- socket: /tmp/a.sock
+`,
+			expected: `networks:
+- socket: /tmp/a.sock
+- lima: shared
+`,
+		},
+		{
+			name: "lima:shared already in the template is not duplicated",
+			args: []string{"--network", "lima:shared"},
+			input: `networks:
+- lima: shared
+- socket: /tmp/a.sock
+`,
+			expected: `networks:
+- lima: shared
+- socket: /tmp/a.sock
+`,
+		},
+		{
+			name: "flow style entries in the template are recognized",
+			args: []string{"--network", "lima:shared", "--network", "vzNAT"},
+			input: `networks: [{lima: shared}, {vzNAT: true}, {socket: /tmp/a.sock}]
+`,
+			expected: `networks: [{lima: shared}, {vzNAT: true}, {socket: /tmp/a.sock}]
+`,
+		},
+		{
+			name: "quoting style of existing entries does not matter",
+			args: []string{"--network", "lima:shared", "--network", "vzNAT"},
+			input: `networks:
+- lima: "shared"
+- vzNAT: true
+- socket: /tmp/a.sock
+`,
+			expected: `networks:
+- lima: "shared"
+- vzNAT: true
+- socket: /tmp/a.sock
+`,
+		},
+		{
+			name: "vzNAT, repeated lima:shared and new lima:bridged",
+			args: []string{"--network", "vzNAT", "--network", "lima:shared", "--network", "lima:bridged"},
+			input: `networks:
+- lima: shared
+- socket: /tmp/a.sock
+`,
+			expected: `networks:
+- lima: shared
+- socket: /tmp/a.sock
+- vzNAT: true
+- lima: bridged
+`,
+		},
+		{
+			name:  "no networks in the template",
+			args:  []string{"--network", "vzNAT", "--network", "vzNAT"},
+			input: "vmType: vz\n",
+			expected: `vmType: vz
+networks:
+- vzNAT: true
+`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := &cobra.Command{}
+			RegisterEdit(cmd, "")
+			assert.NilError(t, cmd.ParseFlags(tt.args))
+			exprs, err := YQExpressions(cmd.Flags(), false, nil)
+			assert.NilError(t, err)
+			out, err := yqutil.EvaluateExpression(t.Context(), yqutil.Join(exprs), []byte(tt.input))
+			assert.NilError(t, err)
+			assert.Equal(t, string(out), tt.expected)
 		})
 	}
 }
