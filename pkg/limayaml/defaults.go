@@ -1052,7 +1052,7 @@ func FillPortForwardDefaults(rule *limatype.PortForward, instDir string, user li
 	if rule.HostIP == nil {
 		rule.HostIP = IPv4loopback1
 	}
-	if rule.GuestPortRange[0] == 0 && rule.GuestPortRange[1] == 0 {
+	if rule.GuestSocket == "" && rule.GuestPortRange[0] == 0 && rule.GuestPortRange[1] == 0 {
 		if rule.GuestPort == 0 {
 			rule.GuestPortRange[0] = 1
 			rule.GuestPortRange[1] = 65535

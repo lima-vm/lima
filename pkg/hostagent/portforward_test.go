@@ -14,6 +14,7 @@ import (
 
 	"github.com/lima-vm/lima/v2/pkg/guestagent/api"
 	guestagentclient "github.com/lima-vm/lima/v2/pkg/guestagent/api/client"
+	"github.com/lima-vm/lima/v2/pkg/limatype"
 )
 
 // invalidIPGuestService streams one port event whose IP is not an IP address.
@@ -53,4 +54,24 @@ func TestProcessGuestAgentEventsRejectsInvalidIP(t *testing.T) {
 	a := &HostAgent{guestAgentAliveCh: make(chan struct{})}
 	err = a.processGuestAgentEvents(t.Context(), client)
 	assert.ErrorContains(t, err, "invalid IP")
+}
+
+func TestSeparateStaticPortForwardsKeepsGuestSocket(t *testing.T) {
+	a := &HostAgent{
+		instConfig: &limatype.LimaYAML{
+			PortForwards: []limatype.PortForward{
+				{GuestSocket: "/tmp/guest.sock", HostSocket: "/tmp/host.sock", Static: true},
+				{GuestPort: 8080, HostPort: 8080, Static: true},
+				{GuestPort: 9090, HostPort: 9090, Static: false},
+			},
+		},
+	}
+
+	staticForwards := a.separateStaticPortForwards()
+	assert.Equal(t, len(staticForwards), 1)
+	assert.Equal(t, staticForwards[0].GuestPort, 8080)
+
+	assert.Equal(t, len(a.instConfig.PortForwards), 2)
+	assert.Equal(t, a.instConfig.PortForwards[0].GuestSocket, "/tmp/guest.sock")
+	assert.Equal(t, a.instConfig.PortForwards[1].GuestPort, 9090)
 }
