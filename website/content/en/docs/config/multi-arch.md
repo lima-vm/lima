@@ -97,6 +97,8 @@ This mode was previously called "Fast mode" in this documentation.
 This mode uses QEMU User Mode Emulation.
 QEMU User Mode Emulation is significantly faster than QEMU System Mode Emulation, but it often sacrifices compatibility.
 
+### containerd
+
 Set up:
 ```bash
 lima sudo systemctl start containerd
@@ -119,6 +121,44 @@ $ lima nerdctl push --all-platforms example.com/foo:latest
 ```
 
 See also https://github.com/containerd/nerdctl/blob/main/docs/multi-platform.md
+
+### Docker and Podman
+
+These examples build a `linux/amd64` image in a native ARM64 VM using QEMU.
+On Apple silicon, leave [Rosetta](#rosetta) disabled for these examples.
+Install the emulator and its `binfmt_misc` registration inside the guest.
+
+For the `docker` template with Ubuntu 26.04:
+```bash
+limactl start template:docker
+limactl shell docker sudo apt-get update
+limactl shell docker sudo apt-get install -y qemu-user-binfmt
+limactl shell docker sh -c 'cat /proc/sys/fs/binfmt_misc/qemu-x86_64*'
+```
+
+For the Fedora-based `podman` template:
+```bash
+limactl start template:podman
+limactl shell podman sudo dnf install -y qemu-user-static-x86
+limactl shell podman sh -c 'cat /proc/sys/fs/binfmt_misc/qemu-x86_64*'
+```
+
+Check that the entry is `enabled`, names a QEMU interpreter, and includes `F` in `flags`.
+The `F` flag lets the kernel use the statically linked interpreter from inside a container.
+
+From a directory mounted in the guest, save this as `Dockerfile`:
+```dockerfile
+FROM docker.io/library/alpine:3.23
+RUN test "$(uname -m)" = x86_64
+```
+
+In that directory, run the build for your template:
+```bash
+limactl shell docker docker build --platform linux/amd64 --no-cache -t lima-amd64-test .
+limactl shell podman podman build --platform linux/amd64 --no-cache -f Dockerfile -t lima-amd64-test .
+```
+
+The `RUN` step checks that the build can execute an x86-64 binary. If it fails with `exec format error`, recheck the guest's `binfmt_misc` entry.
 
 ### [Rosetta: Intel containers on ARM VM on ARM Host](#rosetta) {#rosetta}
 <a id="fast-mode-2"></a>
