@@ -126,9 +126,22 @@ func (a *agent) Events(ctx context.Context, ch chan *api.Event) {
 	}()
 	for {
 		var ev *api.Event
+		prev := st
 		ev, st = a.collectEvent(ctx, st)
 		if !isEventEmpty(ev) {
-			ch <- ev
+			// The consumer is the gRPC GetEvents handler, which returns as soon as
+			// stream.Send fails. Blocking on an unbuffered send that nobody reads
+			// would leak this goroutine and skip the SaveEventState above, so the
+			// send has to give up when the stream is gone.
+			select {
+			case ch <- ev:
+			case <-ctx.Done():
+				// The event never reached the consumer, so the changes it carries
+				// are not known to it. Keep the state it last saw: the next stream
+				// then reports them again instead of skipping them forever.
+				st = prev
+				return
+			}
 		}
 		select {
 		case <-ctx.Done():
