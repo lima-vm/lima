@@ -1,0 +1,14 @@
+# Amazon Linux 2027 is currently a preview release, intended for evaluation and testing.
+# More information: https://docs.aws.amazon.com/linux/al2027/ug/outside-ec2-download.html
+# Image source: https://cdn-al2027.amazonlinux.com/os-images/latest/
+
+images:
+- location: "https://cdn-al2027.amazonlinux.com/os-images/2027.0.20261209.0/kvm/al2027-preview-kvm-2027.0.20261209.0-kernel-7.3-x86_64.xfs.gpt.qcow2"
+  arch: "x86_64"
+  digest: "sha256:3bf7a6d74f1a3f1d89938617a626ff2a020e3dfbb7c4e42645970cdcedcc46f4"
+- location: "https://cdn-al2027.amazonlinux.com/os-images/2027.0.20261209.0/kvm-arm64/al2027-preview-kvm-2027.0.20261209.0-kernel-7.3-arm64.xfs.gpt.qcow2"
+  arch: "aarch64"
+  digest: "sha256:1480e6c12b585a956c304be1c921b45ac05071db3423dfbb02e6d457f53a85e6"
+
+# The kernel does not support 9p
+mountTypesUnsupported: [9p]
