@@ -129,7 +129,8 @@ service Driver {
 message BootScriptsResponse {
   // Maps a script path to its content. Each key must be
   // "boot.<OS>/<SCRIPT>", or "<SCRIPT>" as a deprecated alias for
-  // "boot.Linux/<SCRIPT>".
+  // "boot.Linux/<SCRIPT>". A script with the same path as a built-in one
+  // replaces it.
   map<string, bytes> scripts = 1;
 }
 
