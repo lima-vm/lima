@@ -499,6 +499,8 @@ video:
   # Choosing "none" will hide the video output, and not show any window.
   # Choosing "vnc" will use a network server, and not show any window.
   # Choosing "default" will pick the first available of: gtk, sdl, cocoa.
+  # For vmType: vz, the values are "vz" or "default" (window), "headless" (display device
+  # without a window), and "none" (no display device).
   # As of QEMU v6.2, enabling anything but none or vnc is known to have negative impact
   # on performance on macOS hosts: https://gitlab.com/qemu-project/qemu/-/issues/334
   # 🟢 Builtin default: "none"

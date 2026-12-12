@@ -5,6 +5,7 @@ base:
 - template:_default/mounts
 
 # The installer seems to require the display device to be present.
+# Set "headless" to keep the display device without opening a window.
 video:
   display: "default"
 

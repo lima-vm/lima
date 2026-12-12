@@ -9,9 +9,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/Code-Hex/vz/v4"
 	"gotest.tools/v3/assert"
 
 	"github.com/lima-vm/lima/v2/pkg/limatype"
@@ -87,4 +89,43 @@ func TestValidateRejectsHostLoopbackFalseWithUserV2(t *testing.T) {
 	}
 	l := &LimaVzDriver{Instance: &limatype.Instance{Config: cfg}}
 	assert.ErrorContains(t, l.Validate(t.Context()), "not supported with a `user-v2` network")
+}
+
+func TestCanRunGUI(t *testing.T) {
+	for display, want := range map[string]bool{"vz": true, "default": true, "headless": false, "none": false} {
+		l := &LimaVzDriver{Instance: &limatype.Instance{Config: &limatype.LimaYAML{Video: limatype.Video{Display: new(display)}}}}
+		assert.Equal(t, l.canRunGUI(), want, display)
+	}
+}
+
+func TestHasGraphicsDevice(t *testing.T) {
+	for display, want := range map[string]bool{"vz": true, "default": true, "headless": true, "none": false} {
+		got, err := hasGraphicsDevice(display)
+		assert.NilError(t, err, display)
+		assert.Equal(t, got, want, display)
+	}
+	_, err := hasGraphicsDevice("vnc")
+	assert.ErrorContains(t, err, "unexpected video display")
+}
+
+func TestMacOSInstallError(t *testing.T) {
+	installFailed := &vz.NSError{Domain: vzErrorDomain, Code: int(vz.ErrorInstallationFailed)}
+	limitExceeded := &vz.NSError{Domain: vzErrorDomain, Code: int(vz.ErrorVirtualMachineLimitExceeded)}
+	otherErr := errors.New("installation failed")
+	for _, tc := range []struct {
+		err      error
+		display  string
+		wantHint bool
+	}{
+		{installFailed, "none", true},
+		{installFailed, "headless", false},
+		{installFailed, "default", false},
+		{installFailed, "vz", false},
+		{limitExceeded, "none", false},
+		{otherErr, "none", false},
+	} {
+		err := macOSInstallError(tc.err, tc.display)
+		assert.Assert(t, errors.Is(err, tc.err), "%v, %s", tc.err, tc.display)
+		assert.Equal(t, strings.Contains(err.Error(), "hint:"), tc.wantHint, "%v, %s", tc.err, tc.display)
+	}
 }
