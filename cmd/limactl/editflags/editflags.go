@@ -350,7 +350,7 @@ func YQExpressions(flags *flag.FlagSet, newInstance bool, params map[string]stri
 						return nil, fmt.Errorf("network name must be `vzNAT` or `lima:*`, got %#q", s)
 					}
 				}
-				expr := fmt.Sprintf(`.networks += [%s] | .networks |= unique_by(.lima)`, strings.Join(networks, ","))
+				expr := fmt.Sprintf(`.networks += [%s] | .networks |= unique_by(to_json(0))`, strings.Join(networks, ","))
 				return []string{expr}, nil
 			},
 			false,
