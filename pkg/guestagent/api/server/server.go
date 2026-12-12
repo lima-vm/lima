@@ -11,6 +11,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/lima-vm/lima/v2/pkg/guestagent"
@@ -91,7 +92,15 @@ func (s *GuestServer) GetInfo(ctx context.Context, _ *emptypb.Empty) (*api.Info,
 func (s *GuestServer) GetEvents(_ *emptypb.Empty, stream api.GuestService_GetEventsServer) error {
 	responses := make(chan *api.Event)
 	// expects Events() to close the channel when stream.Context() is done or ticker stops
-	go s.Agent.Events(stream.Context(), responses)
+	ctx, cancel := context.WithCancel(stream.Context())
+	defer cancel()
+	snapshot := len(metadata.ValueFromIncomingContext(ctx, api.PortSnapshotMetadata)) != 0
+	if snapshot {
+		if err := stream.SendHeader(metadata.Pairs(api.PortSnapshotMetadata, "1")); err != nil {
+			return err
+		}
+	}
+	go s.Agent.Events(ctx, responses, snapshot)
 	for response := range responses {
 		err := stream.Send(response)
 		if err != nil {

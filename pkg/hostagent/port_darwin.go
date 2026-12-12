@@ -63,6 +63,12 @@ func forwardTCP(ctx context.Context, sshConfig *ssh.SSHConfig, sshAddress string
 	if err != nil {
 		return err
 	}
+	started := false
+	defer func() {
+		if !started {
+			_ = os.RemoveAll(localUnixDir)
+		}
+	}()
 	localUnix := filepath.Join(localUnixDir, "sock")
 	logrus.Debugf("forwarding %#q to %#q", localUnix, remote)
 	if err := forwardSSH(ctx, sshConfig, sshAddress, sshPort, localUnix, remote, verb, false); err != nil {
@@ -78,6 +84,7 @@ func forwardTCP(ctx context.Context, sshConfig *ssh.SSHConfig, sshAddress string
 	plf.onClose = func() error {
 		return os.RemoveAll(localUnixDir)
 	}
+	started = true
 	pseudoLoopbackForwarders[local] = plf
 	go func() {
 		if plfErr := plf.Serve(); plfErr != nil {
