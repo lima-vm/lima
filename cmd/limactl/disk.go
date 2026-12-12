@@ -337,6 +337,7 @@ $ limactl disk unlock DISK1 DISK2 ...
 
 func diskUnlockAction(cmd *cobra.Command, args []string) error {
 	ctx := cmd.Context()
+	var errs []error
 	for _, diskName := range args {
 		disk, err := store.InspectDisk(diskName, nil)
 		if err != nil {
@@ -344,7 +345,8 @@ func diskUnlockAction(cmd *cobra.Command, args []string) error {
 				logrus.Warnf("Ignoring non-existent disk %#q", diskName)
 				continue
 			}
-			return err
+			errs = append(errs, err)
+			continue
 		}
 		if disk.Instance == "" {
 			logrus.Warnf("Ignoring unlocked disk %#q", diskName)
@@ -364,11 +366,12 @@ func diskUnlockAction(cmd *cobra.Command, args []string) error {
 			}
 		}
 		if err := disk.Unlock(); err != nil {
-			return fmt.Errorf("failed to unlock disk %#q: %w", diskName, err)
+			errs = append(errs, fmt.Errorf("failed to unlock disk %#q: %w", diskName, err))
+			continue
 		}
 		logrus.Infof("Unlocked disk %#q (%#q)", diskName, disk.Dir)
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func newDiskResizeCommand() *cobra.Command {
