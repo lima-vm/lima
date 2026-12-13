@@ -4,7 +4,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -334,10 +333,9 @@ func listAction(cmd *cobra.Command, args []string) error {
 		colorEncoder := yqlib.NewJSONEncoder(encoderPrefs)
 
 		// Each line contains the JSON object for one Lima instance.
-		scanner := bufio.NewScanner(buf)
-		for scanner.Scan() {
+		for line := range strings.Lines(buf.String()) {
 			var str string
-			if str, err = yqutil.EvaluateExpressionWithEncoder(yqExpr, scanner.Text(), plainEncoder); err != nil {
+			if str, err = yqutil.EvaluateExpressionWithEncoder(yqExpr, line, plainEncoder); err != nil {
 				return err
 			}
 			// Repeatedly delete empty objects until there are none left.
@@ -360,11 +358,10 @@ func listAction(cmd *cobra.Command, args []string) error {
 				return err
 			}
 		}
-		err = scanner.Err()
-		if err == nil && unmatchedInstances {
+		if unmatchedInstances {
 			return unmatchedInstancesError{}
 		}
-		return err
+		return nil
 	}
 
 	var str string
