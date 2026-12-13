@@ -5,10 +5,13 @@ package sockets
 
 import (
 	"encoding/binary"
+	"io"
 	"net"
 	"testing"
 
 	"github.com/mdlayher/netlink"
+	"github.com/sirupsen/logrus"
+	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"golang.org/x/sys/unix"
 	"gotest.tools/v3/assert"
 )
@@ -112,4 +115,31 @@ func TestListS_Integration(t *testing.T) {
 		t.Skipf("skipping: cannot query netlink inet_diag (%v)", err)
 	}
 	// No assertions: presence of error-free call is sufficient.
+}
+
+func TestListWarnsOnceWhenSockDiagFails(t *testing.T) {
+	hook := logrustest.NewGlobal()
+	defer hook.Reset()
+	out := logrus.StandardLogger().Out
+	logrus.SetOutput(io.Discard)
+	defer logrus.SetOutput(out)
+
+	lister, err := NewLister()
+	assert.NilError(t, err)
+	// A closed connection makes every sock_diag query fail.
+	assert.NilError(t, lister.Close())
+
+	for range 2 {
+		sockets, err := lister.List()
+		assert.NilError(t, err)
+		assert.Equal(t, len(sockets), 0)
+	}
+	var warnings []*logrus.Entry
+	for _, e := range hook.AllEntries() {
+		if e.Level == logrus.WarnLevel {
+			warnings = append(warnings, e)
+		}
+	}
+	assert.Equal(t, len(warnings), 1)
+	assert.Equal(t, warnings[0].Data["kind"], TCP)
 }

@@ -7,8 +7,10 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net"
+	"sync"
 
 	"github.com/mdlayher/netlink"
+	"github.com/sirupsen/logrus"
 	"golang.org/x/sys/unix"
 )
 
@@ -77,17 +79,8 @@ func parseMessages(msgs []netlink.Message, proto int) ([]Socket, error) {
 			localIP = net.IP(src)
 		}
 
-		// proto name + possible 6 suffix
-		kind := TCP
-		if proto == unix.IPPROTO_UDP {
-			kind = UDP
-		}
-		if family == unix.AF_INET6 {
-			kind += "6"
-		}
-
 		newSocket := Socket{
-			Kind:  kind,
+			Kind:  socketKind(family, proto),
 			IP:    localIP,
 			Port:  sport,
 			State: state,
@@ -95,6 +88,18 @@ func parseMessages(msgs []netlink.Message, proto int) ([]Socket, error) {
 		sockets = append(sockets, newSocket)
 	}
 	return sockets, nil
+}
+
+// socketKind returns the proto name with a "6" suffix for IPv6.
+func socketKind(family, proto int) Kind {
+	kind := TCP
+	if proto == unix.IPPROTO_UDP {
+		kind = UDP
+	}
+	if family == unix.AF_INET6 {
+		kind += "6"
+	}
+	return kind
 }
 
 func NewLister() (*Lister, error) {
@@ -106,7 +111,8 @@ func NewLister() (*Lister, error) {
 }
 
 type Lister struct {
-	conn *netlink.Conn
+	conn     *netlink.Conn
+	warnOnce sync.Once
 }
 
 func (lister *Lister) List() ([]Socket, error) {
@@ -118,6 +124,11 @@ func (lister *Lister) List() ([]Socket, error) {
 		for _, fam := range families {
 			msgs, err := query(lister.conn, fam, proto)
 			if err != nil {
+				l := logrus.WithError(err).WithField("kind", socketKind(fam, proto))
+				l.Debug("sock_diag query failed")
+				lister.warnOnce.Do(func() {
+					l.Warn("sock_diag query failed, guest ports may not be forwarded (kernel without CONFIG_INET_DIAG?)")
+				})
 				continue
 			}
 			parsedSockets, err := parseMessages(msgs, proto)
