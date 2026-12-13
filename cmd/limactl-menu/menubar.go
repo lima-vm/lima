@@ -38,12 +38,13 @@ func (s *State) newMenus() []menu {
 	}
 }
 
+// fileMenu has the New and Open items of the current view, and Exit.
 func (s *State) fileMenu() []action {
-	return []action{
-		{"New...", s.showCreateForm},
-		{"Open a template file...", s.showOpenTemplate},
-		{"Exit", s.app.Stop},
+	items := s.currentView().fileActions()
+	if len(items) > 0 {
+		items = append(items, separator)
 	}
+	return append(items, action{"Exit", s.app.Stop})
 }
 
 // editMenu has the actions of the current view for the selected row.

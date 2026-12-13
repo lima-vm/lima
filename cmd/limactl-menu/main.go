@@ -68,6 +68,11 @@ type State struct {
 	loading bool
 	// loadSeq is incremented on each load, so that the result of an older load is ignored.
 	loadSeq int
+	// cancelCmd cancels the command running in the background, or is nil.
+	// The other keys are ignored while it runs.
+	cancelCmd context.CancelFunc
+	// quitAfterCmd is set by F10 while a command runs, to quit once it has stopped.
+	quitAfterCmd bool
 	// cancelLoad cancels the running load, when a newer load supersedes it.
 	cancelLoad context.CancelFunc
 	// runAsync runs work in the background, and then done on the UI thread.
@@ -349,7 +354,27 @@ func (s *State) handleListInput(e *tcell.EventKey) *tcell.EventKey {
 	}
 }
 
+// showStatus shows the text in the status line above the footer, until a key is pressed.
+func (s *State) showStatus(text string) {
+	if s.status == nil {
+		s.status = tview.NewTextView().SetDynamicColors(true)
+		s.flex.RemoveItem(s.footer)
+		s.flex.AddItem(s.status, 1, 1, false).AddItem(s.footer, 1, 1, false)
+	}
+	s.status.SetText(text)
+}
+
 func (s *State) handleGlobalKey(e *tcell.EventKey) *tcell.EventKey {
+	if s.cancelCmd != nil {
+		switch e.Key() {
+		case tcell.KeyCtrlC:
+			s.cancelCmd()
+		case tcell.KeyF10:
+			s.quitAfterCmd = true
+			s.cancelCmd()
+		}
+		return nil
+	}
 	if s.status != nil {
 		s.flex.RemoveItem(s.status)
 		s.status = nil
