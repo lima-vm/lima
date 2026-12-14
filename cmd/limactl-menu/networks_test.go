@@ -315,6 +315,7 @@ func TestNetworksViewDeleteAsksFirst(t *testing.T) {
 	s, ran := newNetworksTestState(t, netShared)
 	assert.Assert(t, pressRune(s, 'd') == nil)
 	assert.Equal(t, len(*ran), 0, "nothing is deleted before confirming")
+	sendKey(s, tcell.KeyLeft)  // Select Yes (confirmation defaults to No).
 	sendKey(s, tcell.KeyEnter) // Yes
 	assert.DeepEqual(t, *ran, [][]string{{"", "delete", "--force", "vmnet"}})
 }
@@ -333,6 +334,7 @@ func TestNetworksViewDeleteSelectsNeighbor(t *testing.T) {
 	// After deleting b, the row of c is selected rather than the first row.
 	s.list.SetCurrentItem(1)
 	pressRune(s, 'd')
+	sendKey(s, tcell.KeyLeft)  // Select Yes (confirmation defaults to No).
 	sendKey(s, tcell.KeyEnter) // Yes
 	assert.DeepEqual(t, *ran, [][]string{{"c", "delete", "--force", "b"}})
 

@@ -117,10 +117,22 @@ func (v *instancesView) handleKey(e *tcell.EventKey, row int) *tcell.EventKey {
 }
 
 func (v *instancesView) toggleStartStop(in *limatype.Instance) {
-	if in.Status == limatype.StatusRunning {
-		v.s.confirm(fmt.Sprintf("Confirm stop '%s'?", in.Name), func() { v.s.execCmd("stop", in.Name) })
-	} else {
+	if in.Status != limatype.StatusRunning && in.Status != limatype.StatusBroken {
 		v.s.execCmd("start", in.Name)
+	} else {
+		v.s.confirm(fmt.Sprintf("Confirm stop '%s'?", in.Name), func() {
+			err := v.s.runSuspended(in.Name, func() error {
+				return v.s.runLimactl(nil, "stop", in.Name)
+			})
+			if err == nil {
+				return
+			}
+			v.s.confirm(fmt.Sprintf("Failed to stop instance '%s'\nDo you want to FORCE STOP it?\nThe instance is killed without a graceful shutdown.", in.Name), func() {
+				_ = v.s.runSuspended(in.Name, func() error {
+					return v.runForcedAction("stop", in.Name)
+				})
+			})
+		})
 	}
 }
 
@@ -129,7 +141,23 @@ func (v *instancesView) confirmRestart(in *limatype.Instance) {
 }
 
 func (v *instancesView) confirmDelete(in *limatype.Instance) {
-	v.s.confirm(fmt.Sprintf("DELETE instance '%s'?\nThis cannot be undone.", in.Name), func() { v.s.execCmd("delete", in.Name) })
+	v.s.confirm(fmt.Sprintf("DELETE instance '%s'?\nThis cannot be undone.", in.Name), func() {
+		if in.Protected {
+			v.s.showStatus(fmt.Sprintf(" '%s' is a protected instance, it cannot be deleted.", tview.Escape(in.Name)))
+			return
+		}
+
+		err := v.s.runSuspended(in.Name, func() error {
+			return v.s.runLimactl(nil, "delete", in.Name)
+		})
+		if err != nil {
+			v.s.confirm(fmt.Sprintf("Failed to delete instance '%s'\nDo you want to FORCE DELETE it?\nThis cannot be undone.", in.Name), func() {
+				_ = v.s.runSuspended(in.Name, func() error {
+					return v.runForcedAction("delete", in.Name)
+				})
+			})
+		}
+	})
 }
 
 func (v *instancesView) fileActions() []action {
@@ -137,6 +165,19 @@ func (v *instancesView) fileActions() []action {
 		{"New instance...", v.s.showCreateForm},
 		{"Open a template file...", v.s.showOpenTemplate},
 	}
+}
+
+func (v *instancesView) runForcedAction(action, name string) error {
+	insts, err := listInstances(v.s.ctx, v.s.limactl)
+	if err != nil {
+		return err
+	}
+	for _, in := range insts {
+		if in.Name == name && (action == "delete" || (action == "stop" && in.Status != limatype.StatusStopped)) {
+			return v.s.runLimactl(nil, action, "--force", name)
+		}
+	}
+	return nil
 }
 
 // actions returns the items of the Edit menu: the actions for the selected instance.
