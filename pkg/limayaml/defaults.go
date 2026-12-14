@@ -922,6 +922,16 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		y.Plain = new(false)
 	}
 
+	if y.GuestInit == nil {
+		y.GuestInit = d.GuestInit
+	}
+	if o.GuestInit != nil {
+		y.GuestInit = o.GuestInit
+	}
+	if y.GuestInit == nil {
+		y.GuestInit = new(limatype.GuestInitCloudInit)
+	}
+
 	if y.TPM == nil {
 		y.TPM = d.TPM
 	}

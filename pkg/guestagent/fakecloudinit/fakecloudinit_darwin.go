@@ -1,15 +1,13 @@
 // SPDX-FileCopyrightText: Copyright The Lima Authors
 // SPDX-License-Identifier: Apache-2.0
 
-// Package fakecloudinit is a fake cloud-init implementation for macOS.
-//
-// TODO: support other OS that does not have cloud-init.
 package fakecloudinit
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/user"
@@ -18,7 +16,6 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/goccy/go-yaml"
 	"github.com/sethvargo/go-password/password"
 	"github.com/sirupsen/logrus"
 
@@ -26,22 +23,12 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 )
 
-func Run(ctx context.Context) error {
-	const mnt = "/Volumes/cidata"
-	var errs []error
+// prepareSystem enables the SSH server.
+func prepareSystem(ctx context.Context) error {
 	if err := enableSSHD(ctx); err != nil {
-		errs = append(errs, fmt.Errorf("failed to enable SSHD: %w", err))
+		return fmt.Errorf("failed to enable SSHD: %w", err)
 	}
-	if err := processMetaData(ctx, mnt); err != nil {
-		errs = append(errs, fmt.Errorf("failed to process meta data: %w", err))
-	}
-	if err := processUserData(ctx, mnt); err != nil {
-		errs = append(errs, fmt.Errorf("failed to process user data: %w", err))
-	}
-	if err := runBootScripts(ctx); err != nil {
-		errs = append(errs, fmt.Errorf("failed to run boot scripts: %w", err))
-	}
-	return errors.Join(errs...)
+	return nil
 }
 
 func enableSSHD(ctx context.Context) error {
@@ -53,27 +40,6 @@ func enableSSHD(ctx context.Context) error {
 	return nil
 }
 
-func processMetaData(ctx context.Context, mnt string) error {
-	metaDataPath := filepath.Join(mnt, "meta-data")
-	metaDataB, err := os.ReadFile(metaDataPath)
-	if err != nil {
-		return fmt.Errorf("failed to read meta data file %#q: %w", metaDataPath, err)
-	}
-	var metaData cloudinittypes.MetaData
-	if err = yaml.Unmarshal(metaDataB, &metaData); err != nil {
-		return fmt.Errorf("failed to unmarshal meta data YAML: %w", err)
-	}
-
-	var errs []error
-	logrus.Infof("Instance ID: %#q", metaData.InstanceID)
-	if metaData.LocalHostname != "" {
-		if err = setLocalHostname(ctx, metaData.LocalHostname); err != nil {
-			errs = append(errs, fmt.Errorf("failed to set local hostname: %w", err))
-		}
-	}
-	return errors.Join(errs...)
-}
-
 func setLocalHostname(ctx context.Context, hostname string) error {
 	cmd := exec.CommandContext(ctx, "scutil", "--set", "LocalHostName", hostname)
 	logrus.Infof("Executing command: %v", cmd.Args)
@@ -83,68 +49,10 @@ func setLocalHostname(ctx context.Context, hostname string) error {
 	return nil
 }
 
-func processUserData(ctx context.Context, mnt string) error {
-	userDataPath := filepath.Join(mnt, "user-data")
-	userDataB, err := os.ReadFile(userDataPath)
-	if err != nil {
-		return fmt.Errorf("failed to read user data file %#q: %w", userDataPath, err)
-	}
-	var userData cloudinittypes.UserData
-	if err = yaml.Unmarshal(userDataB, &userData); err != nil {
-		return fmt.Errorf("failed to unmarshal user data YAML: %w", err)
-	}
-
-	var errs []error
-	if userData.Growpart != nil {
-		logrus.Warn("growpart is not implemented")
-	}
-	if userData.PackageUpdate {
-		logrus.Warn("package_update is not implemented")
-	}
-	if userData.PackageUpgrade {
-		logrus.Warn("package_upgrade is not implemented")
-	}
-	if userData.PackageRebootIfRequired {
-		logrus.Warn("package_reboot_if_required is not implemented")
-	}
-	for _, m := range userData.Mounts {
-		if err = mountFSTabEntry(m); err != nil {
-			errs = append(errs, fmt.Errorf("failed to mount fstab entry %v: %w", m, err))
-		}
-	}
-	if userData.Timezone != "" {
-		if err = setTimezone(ctx, userData.Timezone); err != nil {
-			errs = append(errs, fmt.Errorf("failed to set timezone: %w", err))
-		}
-	}
-	for _, u := range userData.Users {
-		if err := createUser(ctx, &u, mnt); err != nil {
-			errs = append(errs, fmt.Errorf("failed to create user %#q: %w", u.Name, err))
-		}
-	}
-	for _, entry := range userData.WriteFiles {
-		if err := writeFiles(ctx, entry); err != nil {
-			errs = append(errs, fmt.Errorf("failed to write file for path %#q: %w", entry.Path, err))
-		}
-	}
-	if userData.ManageResolvConf && userData.ResolvConf != nil {
-		if err = setResolvConf(ctx, userData.ResolvConf); err != nil {
-			errs = append(errs, fmt.Errorf("failed to apply DNS configuration: %w", err))
-		}
-	}
-	if userData.CACerts != nil {
-		logrus.Warn("ca_certs is not implemented")
-	}
-	if len(userData.BootCmd) > 0 {
-		logrus.Warn("bootcmd is not implemented")
-	}
-	return errors.Join(errs...)
-}
-
 // mountFSTabEntry mounts a filesystem based on the given fstab entry.
 // The format mimics Linux's convention.
 // The entries are not written to /etc/fstab.
-func mountFSTabEntry(m []string) error {
+func mountFSTabEntry(_ context.Context, m []string) error {
 	if len(m) != 6 {
 		return fmt.Errorf("invalid fstab entry: expected 6 fields, got %d: %v", len(m), m)
 	}
@@ -439,55 +347,6 @@ func createUser(ctx context.Context, u *cloudinittypes.User, mnt string) error {
 	return nil
 }
 
-// writeSudoers appends a sudoers entry for the given user.
-// writeSudoers is expected be called only once on creating the user account.
-func writeSudoers(userName, sudo string) error {
-	if strings.Contains(sudo, "\n") {
-		return errors.New("sudo field must not contain newline characters")
-	}
-	if err := os.MkdirAll("/etc/sudoers.d", 0o700); err != nil {
-		return fmt.Errorf("failed to create /etc/sudoers.d directory: %w", err)
-	}
-	sudoersPath := "/etc/sudoers.d/90-cloud-init-users"
-	f, err := os.OpenFile(sudoersPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o400)
-	if err != nil {
-		return fmt.Errorf("failed to open sudoers file %#q: %w", sudoersPath, err)
-	}
-	if _, err = fmt.Fprintf(f, "%s %s\n", userName, sudo); err != nil {
-		_ = f.Close()
-		return fmt.Errorf("failed to write to sudoers file %#q for user %#q: %w", sudoersPath, userName, err)
-	}
-	return f.Close()
-}
-
-func writeFiles(ctx context.Context, entry cloudinittypes.WriteFile) error {
-	if entry.Path == "" {
-		return errors.New("path is required for write_files entry")
-	}
-	perm := os.FileMode(0o644)
-	if entry.Permissions != "" {
-		p, err := strconv.ParseUint(entry.Permissions, 8, 32)
-		if err != nil {
-			return fmt.Errorf("invalid permissions %#q for path %#q: %w", entry.Permissions, entry.Path, err)
-		}
-		perm = os.FileMode(p)
-	}
-	if err := os.MkdirAll(filepath.Dir(entry.Path), 0o755); err != nil {
-		return fmt.Errorf("failed to create parent directory for path %#q: %w", entry.Path, err)
-	}
-	if err := os.WriteFile(entry.Path, []byte(entry.Content), perm); err != nil {
-		return fmt.Errorf("failed to write file for path %#q: %w", entry.Path, err)
-	}
-	if entry.Owner != "" {
-		cmd := exec.CommandContext(ctx, "chown", entry.Owner, entry.Path)
-		logrus.Infof("Executing command: %v", cmd.Args)
-		if output, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("failed to execute command %v: %w (output=%#q)", cmd.Args, err, output)
-		}
-	}
-	return nil
-}
-
 func setResolvConf(ctx context.Context, resolvConf *cloudinittypes.ResolvConf) error {
 	// FIXME: avoid hardcoding the primary network name
 	const primaryNetwork = "Ethernet"
@@ -499,39 +358,17 @@ func setResolvConf(ctx context.Context, resolvConf *cloudinittypes.ResolvConf) e
 	return nil
 }
 
-func runBootScripts(ctx context.Context) error {
-	dirs := []string{
-		"/var/lib/cloud/scripts/per-boot",
-	}
-	var errs []error
-	for _, dir := range dirs {
-		dirEntries, err := os.ReadDir(dir)
-		if err != nil {
-			return fmt.Errorf("failed to read boot scripts directory %#q: %w", dir, err)
-		}
-		for _, entry := range dirEntries {
-			if entry.IsDir() {
-				continue
-			}
-			scriptPath := filepath.Join(dir, entry.Name())
-			// entry.Type().Mode() does not seem to contain permission bits
-			entryInfo, err := entry.Info()
-			if err != nil {
-				logrus.Warnf("Skipping boot script %#q due to stat error: %v", scriptPath, err)
-				continue
-			}
-			if entryInfo.Mode().Perm()&0o111 == 0 {
-				logrus.Warnf("Skipping non-executable boot script %#q (%v)", scriptPath, entryInfo.Mode().Perm())
-				continue
-			}
-			cmd := exec.CommandContext(ctx, scriptPath)
-			cmd.Stdout = os.Stdout
-			cmd.Stderr = os.Stderr
-			logrus.Infof("Executing command: %v", cmd.Args)
-			if err := cmd.Run(); err != nil {
-				errs = append(errs, fmt.Errorf("failed to execute command %v: %w", cmd.Args, err))
-			}
-		}
-	}
-	return errors.Join(errs...)
+func growpart(_ context.Context, _ *cloudinittypes.Growpart) error {
+	logrus.Warn("growpart is not implemented")
+	return nil
+}
+
+func runBootCmd(_ context.Context, _ []string, _ io.Writer) error {
+	logrus.Warn("bootcmd is not implemented")
+	return nil
+}
+
+func setCACerts(_ context.Context, _ *cloudinittypes.CACerts) error {
+	logrus.Warn("ca_certs is not implemented")
+	return nil
 }

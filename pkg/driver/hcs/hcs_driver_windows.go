@@ -41,6 +41,7 @@ var knownYamlProperties = []string{
 	"DNS",
 	"Env",
 	"Firmware",
+	"GuestInit",
 	"GuestInstallPrefix",
 	"HostResolver",
 	"Images",

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -200,6 +201,23 @@ func (a *HostAgent) pinSSHHostKey(ctx context.Context) error {
 	return nil
 }
 
+// pinSSHHostKeyWithRetry pins the SSH host key when the requirements that would pin it are skipped.
+// The guest SSH server is already accepting connections, so only brief failures are retried.
+func (a *HostAgent) pinSSHHostKeyWithRetry(ctx context.Context) error {
+	var err error
+	for range 100 {
+		if err = a.pinSSHHostKey(ctx); err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	return fmt.Errorf("failed to pin the SSH host key of the guest: %w", err)
+}
+
 func (a *HostAgent) bashAvailable() bool {
 	return *a.instConfig.OS != limatype.FREEBSD && *a.instConfig.OS != limatype.WINDOWS
 }
@@ -312,6 +330,20 @@ type requirement struct {
 
 func (a *HostAgent) essentialRequirements() []requirement {
 	req := make([]requirement, 0)
+	startControlMasterReq := requirement{
+		description: "Persistent SSH ControlMaster",
+		script: `#!/bin/sh
+true
+`,
+		debugHint: `The persistent ssh ControlMaster should be started immediately.`,
+	}
+	if a.guestReadyNotified {
+		// Static port forwards are set up through the ControlMaster.
+		if slices.ContainsFunc(a.instConfig.PortForwards, func(rule limatype.PortForward) bool { return rule.Static }) {
+			req = append(req, startControlMasterReq)
+		}
+		return req
+	}
 	req = append(req,
 		requirement{
 			description: "SSH connection",
@@ -324,13 +356,6 @@ If any private key under ~/.ssh is protected with a passphrase, you need to have
 `,
 			noMaster: true,
 		})
-	startControlMasterReq := requirement{
-		description: "Persistent SSH ControlMaster",
-		script: `#!/bin/sh
-true
-`,
-		debugHint: `The persistent ssh ControlMaster should be started immediately.`,
-	}
 	if *a.instConfig.Plain || *a.instConfig.OS != limatype.LINUX {
 		req = append(req, startControlMasterReq)
 		return req
@@ -446,6 +471,9 @@ func (a *HostAgent) optionalWinRequirements() []requirement {
 
 func (a *HostAgent) finalRequirements() []requirement {
 	req := make([]requirement, 0)
+	if a.guestReadyNotified {
+		return req
+	}
 	logLocation := "/var/log/cloud-init-output.log in the guest"
 	if *a.instConfig.OS == limatype.DARWIN {
 		logLocation = "serialv.log in the host"

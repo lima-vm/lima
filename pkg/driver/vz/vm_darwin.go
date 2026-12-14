@@ -28,6 +28,7 @@ import (
 	"github.com/lima-vm/go-qcow2reader/image/raw"
 	"github.com/sirupsen/logrus"
 
+	"github.com/lima-vm/lima/v2/pkg/guestagent/pid1"
 	"github.com/lima-vm/lima/v2/pkg/hostagent/events"
 	"github.com/lima-vm/lima/v2/pkg/imgutil/proxyimgutil"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
@@ -181,6 +182,18 @@ func startVM(ctx context.Context, inst *limatype.Instance, sshLocalPort int, onV
 
 					go func() {
 						defer signals.markSSHPortAccessible()
+						if guestInitLima(inst.Config) {
+							// Dialing the SSH port before the guest network is up costs a TCP
+							// retransmission timeout (about 1s), so wait for the init first.
+							iid, err := pid1.WaitReady(ctx, func() (net.Conn, error) {
+								return wrapper.dialVsock(ctx, pid1.ControlPort)
+							})
+							if err != nil {
+								signals.fail(err)
+								return
+							}
+							logrus.Infof("The guest is ready (instance ID %q)", iid)
+						}
 						usernetSSHLocalPort := sshLocalPort
 						useSSHOverVsock := *inst.Config.OS == limatype.LINUX
 						if inst.Config.SSH.OverVsock != nil {
@@ -709,6 +722,12 @@ func attachDisks(ctx context.Context, inst *limatype.Instance, vmConfig *vz.Virt
 		return err
 	}
 
+	// With `guestInit: lima`, cidata is shared as a directory over virtiofs (see attachFolderMounts).
+	if guestInitLima(inst.Config) {
+		vmConfig.SetStorageDevicesVirtualMachineConfiguration(configurations)
+		return nil
+	}
+
 	if err := validateDiskFormat(ciDataPath); err != nil {
 		return err
 	}
@@ -864,6 +883,14 @@ func attachFolderMounts(inst *limatype.Instance, vmConfig *vz.VirtualMachineConf
 		}
 	}
 
+	if guestInitLima(inst.Config) {
+		ciDataDevice, err := ciDataDirectorySharingDevice(filepath.Join(inst.Dir, filenames.CIDataISODir))
+		if err != nil {
+			return fmt.Errorf("failed to share the cidata directory: %w", err)
+		}
+		mounts = append(mounts, ciDataDevice)
+	}
+
 	if len(mounts) > 0 {
 		vmConfig.SetDirectorySharingDevicesVirtualMachineConfiguration(mounts)
 	}
@@ -1010,6 +1037,9 @@ func bootLoader(inst *limatype.Instance) (vz.BootLoader, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	if guestInitLima(inst.Config) {
+		return nil, errors.New("`guestInit: lima` requires direct kernel boot, but the kernel file was not found (set `images[].kernel`)")
+	}
 
 	efiVariableStore, err := getEFI(inst)
 	if err != nil {
@@ -1032,11 +1062,18 @@ func linuxBootLoader(inst *limatype.Instance) (*vz.LinuxBootLoader, error) {
 		return nil, err
 	}
 	var opt []vz.LinuxBootLoaderOption
+	var cmdline string
 	if b, err := os.ReadFile(kernelCmdline); err == nil {
-		logrus.Debugf("Using kernel command line %#q", string(b))
-		opt = append(opt, vz.WithCommandLine(string(b)))
+		cmdline = string(b)
 	}
-	if _, err := os.Stat(initrd); err == nil {
+	if cmdline != "" {
+		logrus.Debugf("Using kernel command line %#q", cmdline)
+		opt = append(opt, vz.WithCommandLine(cmdline))
+	}
+	// The initrd of `guestInit: lima` is left over when the instance no longer uses it.
+	if !guestInitLima(inst.Config) && pid1.IsGeneratedInitrd(initrd) {
+		logrus.Debugf("Ignoring the initrd %#q of `guestInit: lima`", initrd)
+	} else if _, err := os.Stat(initrd); err == nil {
 		logrus.Debugf("Using initrd %#q", initrd)
 		opt = append(opt, vz.WithInitrd(initrd))
 	}
