@@ -31,8 +31,10 @@ if ! command -v sudo >/dev/null 2>&1; then
 	apk add sudo
 fi
 
-# Alpine doesn't use PAM so we need to explicitly allow public key auth
-usermod -p '*' "${LIMA_CIDATA_USER}"
+# Locking password access when using passwordless sudo (still allows public key auth)
+if [ "${LIMA_CIDATA_PASSWORDLESS_SUDO}" = "1" ]; then
+	usermod -p '*' "${LIMA_CIDATA_USER}"
+fi
 
 # Alpine disables TCP forwarding, which is needed by the lima-guestagent
 sed -i 's/AllowTcpForwarding no/AllowTcpForwarding yes/g' /etc/ssh/sshd_config
