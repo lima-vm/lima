@@ -140,6 +140,16 @@ func validateConfig(cfg *limatype.LimaYAML) error {
 		logrus.Warnf("vmType %s: ignoring audio: %+v", *cfg.VMType, unknown)
 	}
 
+	// `audio.device` is the audiodev driver name, and Cmdline() interpolates it into
+	// `-audiodev <device>,id=snd0`. A comma in the value therefore appends audiodev
+	// properties of its own choosing, e.g. `wav,path=<host file>` makes QEMU create or
+	// truncate that host path on start. A driver name never needs a comma.
+	if cfg.Audio.Device != nil {
+		if device := *cfg.Audio.Device; strings.Contains(device, ",") {
+			return fmt.Errorf("field `audio.device` %#q must not contain a comma: it is passed to QEMU as the `-audiodev` driver name", device)
+		}
+	}
+
 	// The VNC password is only enforced when `video.display` is exactly "vnc":
 	// Cmdline() appends ",password=on" and the host agent generates and sets the
 	// password solely under that equality check. Any other VNC form (e.g.
