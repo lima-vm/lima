@@ -368,9 +368,9 @@ func validateConfig(cfg *limatype.LimaYAML) error {
 	}
 
 	switch videoDisplay := *cfg.Video.Display; videoDisplay {
-	case "vz", "default", "none":
+	case "vz", "default", "headless", "none":
 	default:
-		logrus.Warnf("field `video.display` must be `vz`, `default`, or `none` for VZ driver , got %#q", videoDisplay)
+		logrus.Warnf("field `video.display` must be `vz`, `default`, `headless`, or `none` for VZ driver , got %#q", videoDisplay)
 	}
 	var vzOpts limatype.VZOpts
 	if err := limayaml.Convert(cfg.VMOpts[limatype.VZ], &vzOpts, "vmOpts.vz"); err != nil {
@@ -469,7 +469,7 @@ func (l *LimaVzDriver) createDiskMacOSGuest(ctx context.Context) error {
 	// FIXME: do we need to run the installer for every new instance,
 	// or can we safely reuse the installed disk image?
 	if err := installMacOS(ctx, vm, ipsw); err != nil {
-		return fmt.Errorf("failed to install macOS: %w", err)
+		return macOSInstallError(err, *l.Instance.Config.Video.Display)
 	}
 
 	filesToClean := []string{
@@ -483,6 +483,16 @@ func (l *LimaVzDriver) createDiskMacOSGuest(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+const vzErrorDomain = "VZErrorDomain"
+
+func macOSInstallError(err error, videoDisplay string) error {
+	var nsErr *vz.NSError
+	if videoDisplay == "none" && errors.As(err, &nsErr) && nsErr.Domain == vzErrorDomain && nsErr.Code == int(vz.ErrorInstallationFailed) {
+		return fmt.Errorf("failed to install macOS: %w (hint: the installer may need the display device; delete the instance and create it again with `video.display` set to `headless`)", err)
+	}
+	return fmt.Errorf("failed to install macOS: %w", err)
 }
 
 func (l *LimaVzDriver) Start(ctx context.Context) (chan error, error) {

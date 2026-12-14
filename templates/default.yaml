@@ -501,6 +501,8 @@ video:
   # Choosing "default" will pick the first available of: gtk, sdl, cocoa.
   # As of QEMU v6.2, enabling anything but none or vnc is known to have negative impact
   # on performance on macOS hosts: https://gitlab.com/qemu-project/qemu/-/issues/334
+  # For vmType: vz, the values are "vz" or "default" (window), "headless" (display device
+  # without a window), and "none" (no display device).
   # 🟢 Builtin default: "none"
   display: null
   # VNC (Virtual Network Computing) is a platform-independent graphical
