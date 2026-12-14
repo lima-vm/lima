@@ -164,6 +164,9 @@ type FileWithVMType struct {
 type Kernel struct {
 	File    `yaml:",inline"`
 	Cmdline string `yaml:"cmdline,omitempty" json:"cmdline,omitempty"`
+	// PathInArchive is the path of the kernel in the tar archive at Location (EXPERIMENTAL).
+	// Digest is the digest of the archive.
+	PathInArchive string `yaml:"pathInArchive,omitempty" json:"pathInArchive,omitempty"`
 }
 
 type Image struct {

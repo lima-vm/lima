@@ -93,6 +93,9 @@ func Validate(y *limatype.LimaYAML, warn bool) error {
 			if f.Kernel.Arch != f.Arch {
 				errs = errors.Join(errs, fmt.Errorf("images[%d].kernel has unexpected architecture %#q, must be %#q", i, f.Kernel.Arch, f.Arch))
 			}
+			if p := f.Kernel.PathInArchive; p != "" && (path.IsAbs(p) || !filepath.IsLocal(p)) {
+				errs = errors.Join(errs, fmt.Errorf("images[%d].kernel.pathInArchive must be a relative path inside the archive, got %#q", i, p))
+			}
 		}
 		if f.Initrd != nil {
 			err := validateFileObject(*f.Initrd, fmt.Sprintf("images[%d].initrd", i))

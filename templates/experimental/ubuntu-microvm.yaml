@@ -1,0 +1,27 @@
+# EXPERIMENTAL: a microVM for short-lived sandboxes (e.g., one VM per AI agent task).
+# It boots in about half a second on macOS, as it skips the firmware, cloud-init, and systemd:
+# - The kernel is the guest kernel of Kata Containers, booted directly by vz.
+# - Lima's init runs as PID 1 instead of systemd, and provisions the guest instead of cloud-init (`guestInit: lima`).
+# Only plain mode is supported: no mounts, port forwarding, containerd, or systemd services.
+# See https://github.com/lima-vm/lima/issues/5846
+#
+# Usage: limactl start --tty=false template:experimental/ubuntu-microvm
+
+vmType: vz
+plain: true
+cpus: 2
+memory: 2GiB
+# The same size as the image, so that the first boot does not spend time growing the disk.
+disk: 4.5GiB
+
+images:
+- location: "https://cloud-images.ubuntu.com/releases/stonking/release-20261203/ubuntu-26.10-server-cloudimg-arm64.img"
+  arch: "aarch64"
+  digest: "sha256:542e71c57dabd6c9a2b87c92f6d65b39f01334218634bcdbeb43b6fa81b7d588"
+  kernel:
+    location: "https://github.com/kata-containers/kata-containers/releases/download/4.4.0/kata-static-substrate-4.4.0-arm64.tar.zst"
+    digest: "sha256:227cb3de0e98da47d5d9b3c48f263aa81e232345e6b1ce56de4dc374cf178e41"
+    pathInArchive: "opt/kata/share/kata-containers/vmlinux.container"
+    cmdline: "root=/dev/vda1 rootfstype=ext4 console=hvc0"
+
+guestInit: lima

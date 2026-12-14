@@ -92,6 +92,27 @@ func TestValidateDigest(t *testing.T) {
 	assert.Error(t, err, "field `images[0].digest` is invalid: sha001:69f31d3208895e5f646e345fbc95190e5e311ecd1359a4d6ee2c0b6483ceca03: unsupported digest algorithm")
 }
 
+func TestValidateKernelPathInArchive(t *testing.T) {
+	for _, tc := range []struct {
+		pathInArchive string
+		wantErr       bool
+	}{
+		{"opt/kata/share/kata-containers/vmlinux.container", false},
+		{"../vmlinux", true},
+		{"/opt/vmlinux", true},
+	} {
+		images := `images: [{"location": "/disk.img", "kernel": {"location": "/kata.tar.zst", "pathInArchive": "` + tc.pathInArchive + `"}}]`
+		y, err := Load(t.Context(), []byte(images), "lima.yaml")
+		assert.NilError(t, err)
+		err = Validate(y, false)
+		if tc.wantErr {
+			assert.ErrorContains(t, err, "images[0].kernel.pathInArchive must be a relative path", tc.pathInArchive)
+		} else if err != nil {
+			assert.Assert(t, !strings.Contains(err.Error(), "pathInArchive"), err)
+		}
+	}
+}
+
 func TestValidateProbes(t *testing.T) {
 	images := `images: [{"location": "/"}]`
 	validProbe := `probes: [{"script": "#!foo"}]`

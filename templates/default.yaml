@@ -30,6 +30,10 @@ arch: null
 #       location: "https://example.com/vmlinuz"
 #       digest: "sha256:..."
 #       cmdline: "console=ttyS0 root=/dev/sda1"
+#       # EXPERIMENTAL: the path of the kernel in a tar archive (optionally compressed with gzip,
+#       # zstd, or bzip2) at `location`. `digest` is then the digest of the archive.
+#       # Symlinks in the archive are followed.
+#       # pathInArchive: "opt/kata/share/kata-containers/vmlinux.container"
 #     # initrd specifies a custom initial RAM disk.
 #     initrd:
 #       location: "https://example.com/initrd.img"
