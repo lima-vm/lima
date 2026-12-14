@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -535,4 +536,33 @@ esac
 		assert.Equal(t, len(f.MachineHelp), 0)
 		assert.Equal(t, len(f.CPUHelp), 0)
 	})
+}
+
+func TestQArgTemplateApplierCloseFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix socket fd_connect test uses AF_UNIX")
+	}
+
+	//nolint:usetesting // t.TempDir() may exceed macOS UNIX_PATH_MAX (104 bytes) for Unix sockets.
+	dir, err := os.MkdirTemp("", "lima")
+	assert.NilError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	sockPath := filepath.Join(dir, "test.sock")
+	var lc net.ListenConfig
+	ln, err := lc.Listen(t.Context(), "unix", sockPath)
+	assert.NilError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+
+	var applier qArgTemplateApplier
+	arg, err := applier.applyTemplate(`socket,id=net0,fd={{ fd_connect "` + sockPath + `" }}`)
+	assert.NilError(t, err)
+	assert.Equal(t, arg, "socket,id=net0,fd=3")
+	assert.Equal(t, len(applier.files), 1)
+
+	f := applier.files[0]
+	applier.closeFiles()
+	assert.Equal(t, len(applier.files), 0)
+
+	_, err = f.WriteString("x")
+	assert.Assert(t, errors.Is(err, os.ErrClosed))
 }

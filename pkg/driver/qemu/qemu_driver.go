@@ -400,6 +400,7 @@ func (l *LimaQemuDriver) Start(ctx context.Context) (chan error, error) {
 
 	var qArgsFinal []string
 	applier := &qArgTemplateApplier{}
+	defer applier.closeFiles()
 	for _, unapplied := range qArgs {
 		applied, err := applier.applyTemplate(unapplied)
 		if err != nil {
@@ -913,6 +914,15 @@ type qArgTemplateApplier struct {
 	files []*os.File
 }
 
+func (a *qArgTemplateApplier) closeFiles() {
+	for _, f := range a.files {
+		if f != nil {
+			_ = f.Close()
+		}
+	}
+	a.files = nil
+}
+
 func (a *qArgTemplateApplier) applyTemplate(qArg string) (string, error) {
 	if !strings.Contains(qArg, "{{") {
 		return qArg, nil
@@ -934,9 +944,11 @@ func (a *qArgTemplateApplier) applyTemplate(qArg string) (string, error) {
 				}
 				f, err := conn.File()
 				if err != nil {
+					_ = conn.Close()
 					return "", err
 				}
 				if err := conn.Close(); err != nil {
+					_ = f.Close()
 					return "", err
 				}
 				a.files = append(a.files, f)
