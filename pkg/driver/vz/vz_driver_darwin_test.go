@@ -129,3 +129,13 @@ func TestMacOSInstallError(t *testing.T) {
 		assert.Equal(t, strings.Contains(err.Error(), "hint:"), tc.wantHint, "%v, %s", tc.err, tc.display)
 	}
 }
+
+func TestGrowAndShrink(t *testing.T) {
+	disk := filepath.Join(t.TempDir(), "disk")
+	content := []byte(strings.Repeat("lima", 3000))
+	assert.NilError(t, os.WriteFile(disk, content, 0o644))
+	assert.NilError(t, growAndShrink(disk))
+	b, err := os.ReadFile(disk)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, b, content)
+}

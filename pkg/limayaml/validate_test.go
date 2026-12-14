@@ -844,3 +844,31 @@ func TestValidateAudioInterfaceKeepsOtherErrors(t *testing.T) {
 	assert.ErrorContains(t, err, "field `images` must be set")
 	assert.ErrorContains(t, err, "field `audio.interface` must be `hda` or `virtio`; got `bogus-audio`")
 }
+
+func TestValidateGuestInit(t *testing.T) {
+	const kernel = `"kernel": {"location": "/vmlinux"}`
+	for _, tc := range []struct {
+		name    string
+		yaml    string
+		wantErr string
+	}{
+		{"default", `images: [{"location": "/disk.img"}]`, ""},
+		{"lima", `{vmType: vz, plain: true, guestInit: lima, images: [{"location": "/disk.img", ` + kernel + `}]}`, ""},
+		{"unknown value", `{guestInit: systemd, images: [{"location": "/disk.img"}]}`, "field `guestInit` must be"},
+		{"no kernel", `{vmType: vz, plain: true, guestInit: lima, images: [{"location": "/disk.img"}]}`, "requires direct kernel boot"},
+		{"initrd", `{vmType: vz, plain: true, guestInit: lima, images: [{"location": "/disk.img", ` + kernel + `, "initrd": {"location": "/initrd"}}]}`, "cannot be used with images[0].initrd"},
+		{"not plain", `{vmType: vz, plain: false, guestInit: lima, images: [{"location": "/disk.img", ` + kernel + `}]}`, "requires `plain: true`"},
+		{"qemu", `{vmType: qemu, plain: true, guestInit: lima, images: [{"location": "/disk.img", ` + kernel + `}]}`, "only supported for vmType"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			y, err := Load(t.Context(), []byte(tc.yaml), "lima.yaml")
+			assert.NilError(t, err)
+			err = Validate(y, false)
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+			} else if err != nil {
+				assert.Assert(t, !strings.Contains(err.Error(), "guestInit"), err)
+			}
+		})
+	}
+}

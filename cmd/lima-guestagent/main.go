@@ -16,6 +16,7 @@ import (
 )
 
 func main() {
+	maybeRunInit()
 	yq.MaybeRunYQ()
 	if err := newApp().Execute(); err != nil {
 		osutil.HandleExitError(err)

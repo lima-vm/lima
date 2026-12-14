@@ -213,8 +213,9 @@ func builtinDefaults() *limatype.LimaYAML {
 		NetworkOpts: limatype.NetworkOpts{
 			HostLoopback: new(true),
 		},
-		Plain: new(false),
-		TPM:   new(false),
+		Plain:     new(false),
+		TPM:       new(false),
+		GuestInit: new(limatype.GuestInitCloudInit),
 	}
 }
 
