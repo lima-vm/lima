@@ -32,7 +32,7 @@ require (
 	github.com/coreos/go-systemd/v22 v22.8.0 // gomodjail:unconfined
 	github.com/cpuguy83/go-md2man/v2 v2.0.7
 	github.com/digitalocean/go-qemu v0.0.0-20221209210016-f035778c97f7 // gomodjail:unconfined
-	github.com/diskfs/go-diskfs v1.9.4 // gomodjail:unconfined
+	github.com/diskfs/go-diskfs v1.9.5 // gomodjail:unconfined
 	github.com/docker/go-units v0.5.0
 	github.com/foxcpp/go-mockdns v1.3.0
 	github.com/gdamore/tcell/v2 v2.13.10 // gomodjail:unconfined
