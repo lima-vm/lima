@@ -55,6 +55,7 @@ var (
 
 	userHomeDir = Must(os.UserHomeDir())
 	currentUser = Must(user.Current())
+	limaUser    = osutil.LimaUser
 )
 
 //go:embed containerd.yaml
@@ -206,16 +207,13 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		y.User.PasswordlessSudo = o.User.PasswordlessSudo
 	}
 	if y.User.Name == nil {
-		y.User.Name = new(osutil.LimaUser(ctx, existingLimaVersion, warn, y.OS).Username)
-		warn = false
+		y.User.Name = new(limaUser(ctx, existingLimaVersion, warn, y.OS).Username)
 	}
 	if y.User.Comment == nil {
-		y.User.Comment = new(osutil.LimaUser(ctx, existingLimaVersion, warn, y.OS).Name)
-		warn = false
+		y.User.Comment = new(limaUser(ctx, existingLimaVersion, false, y.OS).Name)
 	}
 	if y.User.Home == nil {
-		y.User.Home = new(osutil.LimaUser(ctx, existingLimaVersion, warn, y.OS).HomeDir)
-		warn = false
+		y.User.Home = new(limaUser(ctx, existingLimaVersion, false, y.OS).HomeDir)
 	}
 	if y.User.Shell == nil {
 		switch *y.OS {
@@ -230,7 +228,7 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		}
 	}
 	if y.User.UID == nil {
-		uidString := osutil.LimaUser(ctx, existingLimaVersion, warn, y.OS).Uid
+		uidString := limaUser(ctx, existingLimaVersion, false, y.OS).Uid
 		if uid, err := strconv.ParseUint(uidString, 10, 32); err == nil {
 			y.User.UID = new(uint32(uid))
 		} else {
@@ -238,7 +236,6 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 			logrus.WithError(err).Warnf("Can't parse `user.uid` %#q", uidString)
 			y.User.UID = new(uint32(1000))
 		}
-		// warn = false
 	}
 
 	// fallback to nopasswd
