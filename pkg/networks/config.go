@@ -153,7 +153,7 @@ func loadCache() {
 				return
 			}
 			cfgDir := filepath.Dir(cfgFile)
-			cache.err = os.MkdirAll(cfgDir, 0o755)
+			cache.err = os.MkdirAll(cfgDir, 0o700)
 			if cache.err != nil {
 				cache.err = fmt.Errorf("could not create %#q directory: %w", cfgDir, cache.err)
 				return
