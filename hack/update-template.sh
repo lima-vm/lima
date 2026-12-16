@@ -160,6 +160,8 @@ if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
 	. "${scriptdir}/update-template-almalinux.sh"
 	# shellcheck source=./update-template-almalinux-kitten.sh
 	. "${scriptdir}/update-template-almalinux-kitten.sh"
+	# shellcheck source=./update-template-amazonlinux.sh
+	. "${scriptdir}/update-template-amazonlinux.sh"
 	# shellcheck source=./update-template-rocky.sh
 	. "${scriptdir}/update-template-rocky.sh"
 	# shellcheck source=./update-template-alpine.sh
