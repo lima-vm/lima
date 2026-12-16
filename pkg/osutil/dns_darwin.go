@@ -4,9 +4,15 @@
 package osutil
 
 import (
+	"context"
 	"fmt"
+	"maps"
 	"net"
+	"os/exec"
 	"strings"
+	"sync"
+
+	"github.com/sirupsen/logrus"
 
 	"github.com/lima-vm/lima/v2/pkg/sysprof"
 )
@@ -46,7 +52,76 @@ func proxyURL(proxy string, port any) string {
 	return proxy
 }
 
+// ProxySettings returns the proxy settings of the primary network service.
+// It reads them with scutil, which takes ~10ms, rather than system_profiler, which takes ~150-250ms
+// and delays every instance start. The result is read once per process, as the host agent
+// needs it more than once while it starts.
 func ProxySettings() (map[string]string, error) {
+	env, err := proxySettings()
+	return maps.Clone(env), err
+}
+
+var proxySettings = sync.OnceValues(func() (map[string]string, error) {
+	// Not using `scutil --proxy`, as it omits the FTP proxy since macOS 13.
+	cmd := exec.CommandContext(context.Background(), "/usr/sbin/scutil")
+	cmd.Stdin = strings.NewReader("show State:/Network/Global/Proxies\n")
+	out, err := cmd.Output()
+	if err != nil {
+		logrus.WithError(err).Debug("Failed to run scutil, falling back to system_profiler")
+		return proxySettingsFromSystemProfiler()
+	}
+	return proxySettingsFromSCUtil(string(out)), nil
+})
+
+// proxySettingsFromSCUtil parses the dictionary printed by scutil. The nested dictionaries, such as
+// the per-interface settings in __SCOPED__, are ignored. Example:
+//
+//	<dictionary> {
+//	  ExceptionsList : <array> {
+//	    0 : *.local
+//	  }
+//	  HTTPEnable : 1
+//	  HTTPPort : 8080
+//	  HTTPProxy : proxy.example.com
+//	  __SCOPED__ : <dictionary> {
+//	    en0 : <dictionary> {
+//	      HTTPEnable : 1
+//	    }
+//	  }
+//	}
+//
+// The output is "No such key" when no network is up.
+func proxySettingsFromSCUtil(out string) map[string]string {
+	values := make(map[string]string)
+	depth := 0
+	for line := range strings.SplitSeq(out, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "}":
+			depth--
+		case strings.HasSuffix(line, "{"):
+			depth++
+		case depth == 1:
+			if k, v, ok := strings.Cut(line, " : "); ok {
+				values[k] = v
+			}
+		}
+	}
+	env := make(map[string]string)
+	for name, prefix := range map[string]string{"ftp_proxy": "FTP", "http_proxy": "HTTP", "https_proxy": "HTTPS"} {
+		// See the comment in proxySettingsFromSystemProfiler about the proxies with a username.
+		if values[prefix+"Enable"] == "1" && values[prefix+"User"] == "" && values[prefix+"Proxy"] != "" {
+			port := values[prefix+"Port"]
+			if port == "0" { // unset
+				port = ""
+			}
+			env[name] = proxyURL(values[prefix+"Proxy"], port)
+		}
+	}
+	return env
+}
+
+func proxySettingsFromSystemProfiler() (map[string]string, error) {
 	nwData, err := sysprof.NetworkData()
 	if err != nil {
 		return nil, err
