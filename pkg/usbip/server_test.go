@@ -1234,3 +1234,19 @@ func TestGuestCloseAfterUnplugDropsGrant(t *testing.T) {
 	_ = sessionEnd(t, done)
 	assert.DeepEqual(t, p.events(), []string{"open", "unplugged 1-1", "close"})
 }
+
+func TestHandshakeFailureAfterUnplugDropsGrant(t *testing.T) {
+	p := &testProvider{dev: goneDev{gone: func() bool { return true }}}
+	c, srv := net.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- NewServer(p).Serve(t.Context(), srv) }()
+	assert.NilError(t, writeOpHeader(c, opReqImport, 0))
+	var b [32]byte
+	copy(b[:], "1-1")
+	_, err := c.Write(b[:])
+	assert.NilError(t, err)
+	// The guest leaves before reading the import reply.
+	assert.NilError(t, c.Close())
+	assert.Assert(t, sessionEnd(t, done) != nil)
+	assert.DeepEqual(t, p.events(), []string{"open", "unplugged 1-1", "close"})
+}

@@ -165,7 +165,13 @@ func (s *Server) handleImport(ctx context.Context, conn net.Conn) error {
 	if err != nil {
 		return refuseImport(conn, requested, err)
 	}
-	defer dev.Close()
+	defer func() {
+		// Before dev.Close, which frees the device for a new import whose state Unplugged must not touch.
+		if errors.Is(err, ErrDeviceGone) || dev.Gone() {
+			s.p.Unplugged(requested)
+		}
+		_ = dev.Close()
+	}()
 	if err := writeOpHeader(conn, opRepImport, 0); err != nil {
 		return err
 	}
@@ -174,10 +180,6 @@ func (s *Server) handleImport(ctx context.Context, conn net.Conn) error {
 	}
 	_ = conn.SetDeadline(time.Time{})
 	err = urbLoop(ctx, conn, dev)
-	// Before dev.Close, which frees the device for a new import whose state Unplugged must not touch.
-	if errors.Is(err, ErrDeviceGone) || dev.Gone() {
-		s.p.Unplugged(requested)
-	}
 	if ctx.Err() != nil {
 		return nil // superseded or VM stop
 	}
