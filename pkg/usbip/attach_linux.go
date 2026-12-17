@@ -17,6 +17,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/lockutil"
 )
 
+// This file runs in the guest as root (`lima-guestagent usb attach`)
 // vhci frees the port of an import that ends before it enumerates, and the next attach may take it.
 // So attach, enumeration and cleanup of one import exclude every other import in the guest.
 const attachLockPath = "/run/lima-usbip.lock"
