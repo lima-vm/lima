@@ -131,19 +131,19 @@ type GuestServiceServer interface {
 type UnimplementedGuestServiceServer struct{}
 
 func (UnimplementedGuestServiceServer) GetInfo(context.Context, *emptypb.Empty) (*Info, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetInfo not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetInfo not implemented")
 }
 func (UnimplementedGuestServiceServer) GetEvents(*emptypb.Empty, grpc.ServerStreamingServer[Event]) error {
-	return status.Errorf(codes.Unimplemented, "method GetEvents not implemented")
+	return status.Error(codes.Unimplemented, "method GetEvents not implemented")
 }
 func (UnimplementedGuestServiceServer) PostInotify(grpc.ClientStreamingServer[Inotify, emptypb.Empty]) error {
-	return status.Errorf(codes.Unimplemented, "method PostInotify not implemented")
+	return status.Error(codes.Unimplemented, "method PostInotify not implemented")
 }
 func (UnimplementedGuestServiceServer) Tunnel(grpc.BidiStreamingServer[TunnelMessage, TunnelMessage]) error {
-	return status.Errorf(codes.Unimplemented, "method Tunnel not implemented")
+	return status.Error(codes.Unimplemented, "method Tunnel not implemented")
 }
 func (UnimplementedGuestServiceServer) SyncTime(context.Context, *TimeSyncRequest) (*TimeSyncResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SyncTime not implemented")
+	return nil, status.Error(codes.Unimplemented, "method SyncTime not implemented")
 }
 func (UnimplementedGuestServiceServer) mustEmbedUnimplementedGuestServiceServer() {}
 func (UnimplementedGuestServiceServer) testEmbeddedByValue()                      {}
@@ -156,7 +156,7 @@ type UnsafeGuestServiceServer interface {
 }
 
 func RegisterGuestServiceServer(s grpc.ServiceRegistrar, srv GuestServiceServer) {
-	// If the following call pancis, it indicates UnimplementedGuestServiceServer was
+	// If the following call panics, it indicates UnimplementedGuestServiceServer was
 	// embedded by pointer and is nil.  This will cause panics if an
 	// unimplemented method is ever invoked, so we test this at initialization
 	// time to prevent it from happening at runtime later due to I/O.
