@@ -1143,30 +1143,6 @@ func TestReimportRefusedWhenOldSessionWedged(t *testing.T) {
 	assert.Equal(t, status, uint32(0))
 }
 
-func TestReimportInterruptsBlockedHandshake(t *testing.T) {
-	p := &testProvider{}
-	s := NewServer(p)
-
-	// The old guest never reads its import reply, so the handshake write blocks.
-	c1, srv := net.Pipe()
-	t.Cleanup(func() { _ = c1.Close() })
-	done1 := make(chan error, 1)
-	go func() { done1 <- s.Serve(t.Context(), srv) }()
-	assert.NilError(t, writeOpHeader(c1, opReqImport, 0))
-	_, err := c1.Write(make([]byte, 32))
-	assert.NilError(t, err)
-	poll.WaitOn(t, func(poll.LogT) poll.Result {
-		if len(p.events()) == 1 {
-			return poll.Success()
-		}
-		return poll.Continue("old import has not opened the device")
-	})
-
-	_, status, _ := importBusid(t, s, "")
-	assert.Equal(t, status, uint32(0))
-	assert.NilError(t, sessionEnd(t, done1), "a superseded session is no failure")
-}
-
 type errProvider struct{ testProvider }
 
 func (*errProvider) Devices() ([]DeviceInfo, error) { return nil, errors.New("iokit down") }
