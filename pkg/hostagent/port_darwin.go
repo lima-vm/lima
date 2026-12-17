@@ -51,7 +51,8 @@ func forwardTCP(ctx context.Context, sshConfig *ssh.SSHConfig, sshAddress string
 			_ = plf.Close()
 			delete(pseudoLoopbackForwarders, local)
 			if err := forwardSSH(ctx, sshConfig, sshAddress, sshPort, localUnix, remote, verb, false); err != nil {
-				return err
+				// The TCP listener is already closed even if SSH cleanup fails.
+				logrus.WithError(err).Warnf("failed to cancel forwarding to %q", localUnix)
 			}
 		} else {
 			logrus.Warnf("forwarding for %#q seems already cancelled?", local)
@@ -63,6 +64,12 @@ func forwardTCP(ctx context.Context, sshConfig *ssh.SSHConfig, sshAddress string
 	if err != nil {
 		return err
 	}
+	started := false
+	defer func() {
+		if !started {
+			_ = os.RemoveAll(localUnixDir)
+		}
+	}()
 	localUnix := filepath.Join(localUnixDir, "sock")
 	logrus.Debugf("forwarding %#q to %#q", localUnix, remote)
 	if err := forwardSSH(ctx, sshConfig, sshAddress, sshPort, localUnix, remote, verb, false); err != nil {
@@ -78,6 +85,7 @@ func forwardTCP(ctx context.Context, sshConfig *ssh.SSHConfig, sshAddress string
 	plf.onClose = func() error {
 		return os.RemoveAll(localUnixDir)
 	}
+	started = true
 	pseudoLoopbackForwarders[local] = plf
 	go func() {
 		if plfErr := plf.Serve(); plfErr != nil {
