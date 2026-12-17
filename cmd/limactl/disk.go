@@ -89,6 +89,9 @@ func diskCreateAction(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	if diskSize <= 0 {
+		return fmt.Errorf("invalid disk size %#q: must be greater than 0", size)
+	}
 
 	switch format {
 	case "qcow2", "raw":
@@ -268,12 +271,29 @@ func diskDeleteAction(cmd *cobra.Command, args []string) error {
 	for _, diskName := range args {
 		disk, err := store.InspectDisk(diskName, nil)
 		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				logrus.Warnf("Ignoring non-existent disk %#q", diskName)
+			if !force {
+				if errors.Is(err, fs.ErrNotExist) {
+					logrus.Warnf("Ignoring non-existent disk %#q", diskName)
+					continue
+				}
+				errs = append(errs, err)
 				continue
 			}
-			errs = append(errs, err)
-			continue
+			diskDir, dirErr := store.DiskDir(diskName)
+			if dirErr != nil {
+				errs = append(errs, dirErr)
+				continue
+			}
+			if _, statErr := os.Stat(diskDir); statErr != nil {
+				if errors.Is(statErr, fs.ErrNotExist) {
+					logrus.Warnf("Ignoring non-existent disk %#q", diskName)
+					continue
+				}
+				errs = append(errs, statErr)
+				continue
+			}
+			logrus.WithError(err).Warnf("Force deleting uninspectable disk %#q", diskName)
+			disk = &store.Disk{Name: diskName, Dir: diskDir}
 		}
 
 		if !force {
