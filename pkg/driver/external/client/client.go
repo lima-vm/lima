@@ -15,10 +15,9 @@ import (
 )
 
 type DriverClient struct {
-	socketPath string
-	Conn       *grpc.ClientConn
-	DriverSvc  pb.DriverClient
-	logger     *logrus.Logger
+	Conn      *grpc.ClientConn
+	DriverSvc pb.DriverClient
+	logger    *logrus.Logger
 }
 
 func NewDriverClient(socketPath string, logger *logrus.Logger) (*DriverClient, error) {
@@ -42,9 +41,8 @@ func NewDriverClient(socketPath string, logger *logrus.Logger) (*DriverClient, e
 	driverSvc := pb.NewDriverClient(conn)
 
 	return &DriverClient{
-		socketPath: socketPath,
-		Conn:       conn,
-		DriverSvc:  driverSvc,
-		logger:     logger,
+		Conn:      conn,
+		DriverSvc: driverSvc,
+		logger:    logger,
 	}, nil
 }

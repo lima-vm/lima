@@ -75,9 +75,7 @@ type HostAgent struct {
 	eventEnc   *json.Encoder
 	eventEncMu sync.Mutex
 
-	vSockPort  int
-	virtioPort string
-	iid        string // instance ID, changes on every boot
+	iid string // instance ID, changes on every boot
 
 	sshHostKeyPinned         bool // set by pinSSHHostKey
 	sshHostKeyMismatchWarned bool // set by pinSSHHostKey
@@ -274,8 +272,6 @@ func New(ctx context.Context, instName string, stdout io.Writer, signalCh chan o
 		driver:            limaDriver,
 		signalCh:          signalCh,
 		eventEnc:          json.NewEncoder(stdout),
-		vSockPort:         vSockPort,
-		virtioPort:        virtioPort,
 		iid:               iid,
 		guestAgentAliveCh: make(chan struct{}),
 		showProgress:      o.showProgress,
@@ -283,7 +279,7 @@ func New(ctx context.Context, instName string, stdout io.Writer, signalCh chan o
 	a.grpcPortForwarder = portfwd.NewPortForwarder(rules, ignoreTCP, ignoreUDP, func(ev *events.PortForwardEvent) {
 		a.emitPortForwardEvent(context.Background(), ev)
 	})
-	a.portForwarder = newPortForwarder(sshConfig, a.sshAddressPort, rules, ignoreTCP, inst.VMType, func(ev *events.PortForwardEvent) {
+	a.portForwarder = newPortForwarder(sshConfig, a.sshAddressPort, rules, ignoreTCP, func(ev *events.PortForwardEvent) {
 		a.emitPortForwardEvent(context.Background(), ev)
 	})
 

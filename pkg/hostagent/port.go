@@ -21,7 +21,6 @@ type portForwarder struct {
 	sshAddressPort func() (string, int)
 	rules          []limatype.PortForward
 	ignore         bool
-	vmType         limatype.VMType
 	onEvent        func(*events.PortForwardEvent)
 }
 
@@ -49,13 +48,12 @@ func portForwardRules(instDir string, user limatype.User, param map[string]strin
 	return append(rules, rule)
 }
 
-func newPortForwarder(sshConfig *ssh.SSHConfig, sshAddressPort func() (string, int), rules []limatype.PortForward, ignore bool, vmType limatype.VMType, onEvent func(*events.PortForwardEvent)) *portForwarder {
+func newPortForwarder(sshConfig *ssh.SSHConfig, sshAddressPort func() (string, int), rules []limatype.PortForward, ignore bool, onEvent func(*events.PortForwardEvent)) *portForwarder {
 	return &portForwarder{
 		sshConfig:      sshConfig,
 		sshAddressPort: sshAddressPort,
 		rules:          rules,
 		ignore:         ignore,
-		vmType:         vmType,
 		onEvent:        onEvent,
 	}
 }
