@@ -7,13 +7,19 @@ package usbip
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"time"
 
-	"github.com/sirupsen/logrus"
 	"golang.org/x/sys/unix"
+
+	"github.com/lima-vm/lima/v2/pkg/lockutil"
 )
+
+// vhci frees the port of an import that ends before it enumerates, and the next attach may take it.
+// So attach, enumeration and cleanup of one import exclude every other import in the guest.
+const attachLockPath = "/run/lima-usbip.lock"
 
 // One lost control read costs 5 s before the hub core retries.
 const enumerateTimeout = 15 * time.Second
@@ -42,6 +48,19 @@ func Probe() error {
 }
 
 func AttachBusid(busid string) error {
+	if err := checkVHCI(); err != nil {
+		return err
+	}
+	lock, err := os.OpenFile(attachLockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	// Close drops the flock.
+	defer lock.Close()
+	if err := lockutil.Flock(lock, unix.LOCK_EX); err != nil {
+		return fmt.Errorf("locking %s: %w", attachLockPath, err)
+	}
+
 	conn, err := dialHost()
 	if err != nil {
 		return err
@@ -77,16 +96,20 @@ func AttachBusid(busid string) error {
 }
 
 func AttachAll() error {
+	if err := checkVHCI(); err != nil {
+		return err
+	}
 	busids, err := hostDevlist()
 	if err != nil {
 		return err
 	}
+	var errs []error
 	for _, b := range busids {
 		if err := AttachBusid(b); err != nil {
-			logrus.WithError(err).Warnf("usbip: attaching %s failed", b)
+			errs = append(errs, fmt.Errorf("attaching %s: %w", b, err))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func hostDevlist() ([]string, error) {

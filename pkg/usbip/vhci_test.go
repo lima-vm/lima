@@ -87,6 +87,33 @@ func TestAttachPortStops(t *testing.T) {
 	})
 }
 
+func TestStatusSpansControllers(t *testing.T) {
+	const ctrl1 = "hs  0016 005 000 00000000 000000 0-0\nhs  0017 004 000 00000000 000000 0-0\n"
+	writes := fakeSysfs(t, used0+used1, nil)
+	assert.NilError(t, os.WriteFile(filepath.Join(vhciDir, "status.1"), []byte(statusHeader+ctrl1), 0o644))
+	port, err := attachPort(9, 7, usbipSpeedHigh)
+	assert.NilError(t, err)
+	assert.Equal(t, port, 17)
+	assert.DeepEqual(t, *writes, []string{"attach 17 9 7 3"})
+
+	assert.NilError(t, os.Mkdir(filepath.Join(usbDevicesPath, "5-1"), 0o755))
+	assert.NilError(t, os.WriteFile(filepath.Join(vhciDir, "status.1"),
+		[]byte(statusHeader+"hs  0016 006 002 00010002 000003 5-1\n"), 0o644))
+	assert.NilError(t, waitEnumerated(16, "1-1", 200*time.Millisecond))
+}
+
+func TestCheckVHCI(t *testing.T) {
+	fakeSysfs(t, free0, nil)
+	assert.ErrorContains(t, checkVHCI(), "vhci-hcd not loaded")
+	attach := filepath.Join(vhciDir, "attach")
+	assert.NilError(t, os.WriteFile(attach, nil, 0o200))
+	assert.NilError(t, checkVHCI())
+	if os.Geteuid() != 0 {
+		assert.NilError(t, os.Chmod(attach, 0o400))
+		assert.ErrorContains(t, checkVHCI(), "needs root")
+	}
+}
+
 func TestWaitEnumerated(t *testing.T) {
 	const short = 200 * time.Millisecond
 	addDevice := func(t *testing.T, name string) {
@@ -113,6 +140,13 @@ func TestWaitEnumerated(t *testing.T) {
 		err := waitEnumerated(1, "1-1", short)
 		assert.Assert(t, err != nil && strings.Contains(err.Error(), "port 1"), "%v", err)
 		assert.DeepEqual(t, *writes, []string{"detach 1"})
+	})
+	t.Run("port freed is no longer ours", func(t *testing.T) {
+		writes := fakeSysfs(t, wait0, nil)
+		timer := time.AfterFunc(150*time.Millisecond, func() { setStatus(t, free0) })
+		defer timer.Stop()
+		assert.ErrorContains(t, waitEnumerated(0, "1-1", 5*time.Second), "disconnected")
+		assert.Equal(t, len(*writes), 0)
 	})
 	t.Run("status unreadable", func(t *testing.T) {
 		writes := fakeSysfs(t, used1, nil)

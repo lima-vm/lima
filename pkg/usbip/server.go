@@ -77,6 +77,7 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 	case opReqDevlist:
 		infos, err := s.p.Devices()
 		if err != nil {
+			_ = writeOpHeader(conn, opRepDevlist, 1)
 			return fmt.Errorf("listing devices: %w", err)
 		}
 		return writeDevlist(conn, infos)
@@ -154,6 +155,8 @@ func (s *Server) handleImport(ctx context.Context, conn net.Conn) error {
 
 	ctx, end := context.WithCancel(ctx)
 	defer end()
+	// A reimport must not wait out handshakeWait for a reply this guest never reads.
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
 	release, err := s.claim(requested, end)
 	if err != nil {
 		return refuseImport(conn, requested, err)
@@ -165,10 +168,15 @@ func (s *Server) handleImport(ctx context.Context, conn net.Conn) error {
 		return refuseImport(conn, requested, err)
 	}
 	defer dev.Close()
-	if err := writeOpHeader(conn, opRepImport, 0); err != nil {
-		return err
+	err = writeOpHeader(conn, opRepImport, 0)
+	if err == nil {
+		err = binary.Write(conn, binary.BigEndian, deviceDescWire(dev.Info()))
 	}
-	if err := binary.Write(conn, binary.BigEndian, deviceDescWire(dev.Info())); err != nil {
+	// Once stop succeeds the hook cannot cut the drain of urbLoop short.
+	if !stop() {
+		return nil // superseded or VM stop
+	}
+	if err != nil {
 		return err
 	}
 	_ = conn.SetDeadline(time.Time{})
