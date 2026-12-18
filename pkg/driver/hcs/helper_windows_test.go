@@ -23,6 +23,7 @@ const (
 	testSerialPipe = `\\.\pipe\lima-hcs-com1`
 	testCPUs       = 2
 	testMemoryMiB  = 2048
+	testVSockPort  = 1024
 )
 
 func TestNetworkAndEndpointName(t *testing.T) {
@@ -43,7 +44,7 @@ func TestHNSMACAddress(t *testing.T) {
 }
 
 func TestBuildVMConfig(t *testing.T) {
-	got, err := buildVMConfig(testDiskPath, testISOPath, testEndpointID, testMACAddress, testSerialPipe, testCPUs, testMemoryMiB)
+	got, err := buildVMConfig(testDiskPath, testISOPath, testEndpointID, testMACAddress, testSerialPipe, testCPUs, testMemoryMiB, testVSockPort)
 	assert.NilError(t, err)
 
 	const want = `{
@@ -76,6 +77,11 @@ func TestBuildVMConfig(t *testing.T) {
           "EndpointId": "11111111-2222-3333-4444-555555555555",
           "MacAddress": "52-55-55-AA-BB-CC"
         }
+      },
+      "HvSocket": {
+        "HvSocketConfig": {
+          "ServiceTable": {"00000400-facb-11e6-bd58-64006a7986d3": {}}
+        }
       }
     }
   }
@@ -87,8 +93,28 @@ func TestBuildVMConfig(t *testing.T) {
 	assert.DeepEqual(t, gotDoc, wantDoc)
 }
 
+func TestBuildVMConfigWithoutVsock(t *testing.T) {
+	got, err := buildVMConfig(testDiskPath, testISOPath, testEndpointID, testMACAddress, testSerialPipe, testCPUs, testMemoryMiB, 0)
+	assert.NilError(t, err)
+
+	var doc struct {
+		VirtualMachine struct {
+			Devices map[string]any
+		}
+	}
+	assert.NilError(t, json.Unmarshal([]byte(got), &doc))
+
+	_, hasHvSocket := doc.VirtualMachine.Devices["HvSocket"]
+	assert.Assert(t, !hasHvSocket, "HvSocket device must not be configured without a VSOCK port")
+
+	// The rest of the configuration must be unaffected by the missing VSOCK device.
+	assert.Assert(t, doc.VirtualMachine.Devices["Scsi"] != nil)
+	assert.Assert(t, doc.VirtualMachine.Devices["ComPorts"] != nil)
+	assert.Assert(t, doc.VirtualMachine.Devices["NetworkAdapters"] != nil)
+}
+
 func TestBuildVMConfigSerialPortNumbering(t *testing.T) {
-	got, err := buildVMConfig(testDiskPath, testISOPath, testEndpointID, testMACAddress, testSerialPipe, testCPUs, testMemoryMiB)
+	got, err := buildVMConfig(testDiskPath, testISOPath, testEndpointID, testMACAddress, testSerialPipe, testCPUs, testMemoryMiB, testVSockPort)
 	assert.NilError(t, err)
 
 	var doc struct {
@@ -171,3 +197,13 @@ type fakeAddr struct{}
 
 func (fakeAddr) Network() string { return "fake" }
 func (fakeAddr) String() string  { return "fake" }
+
+func TestComputeSystemPropertiesRuntimeID(t *testing.T) {
+	const wantRuntimeID = "01234567-89ab-cdef-0123-456789abcdef"
+
+	var got computeSystemProperties
+	err := json.Unmarshal([]byte(`{"RuntimeId":"01234567-89ab-cdef-0123-456789abcdef"}`), &got)
+
+	assert.NilError(t, err)
+	assert.Equal(t, got.RuntimeID, wantRuntimeID)
+}

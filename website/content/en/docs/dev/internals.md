@@ -78,6 +78,9 @@ VZ:
 - `vz-aux`: Auxiliary storage for a Mac VM
 - `vz-efi`: EFIVariable store file for a VM
 
+HCS:
+- `vsock.port`: the VSOCK port allocated for the HCS guest agent, persisted to share it across driver instances.
+
 Serial:
 - `serial.log`: default serial log (QEMU and HCS), for debugging
 - `serial.sock`: default serial socket (QEMU only), for debugging (Usage: `socat -,echo=0,icanon=0 unix-connect:serial.sock`)
