@@ -131,7 +131,7 @@ func WithCloudInitProgress(enabled bool) Opt {
 // New creates the HostAgent.
 //
 // stdout is for emitting JSON lines of Events.
-func New(ctx context.Context, instName string, stdout io.Writer, signalCh chan os.Signal, opts ...Opt) (*HostAgent, error) {
+func New(ctx context.Context, instName string, stdout io.Writer, signalCh chan os.Signal, opts ...Opt) (_ *HostAgent, retErr error) {
 	var o options
 	for _, f := range opts {
 		if err := f(&o); err != nil {
@@ -173,6 +173,11 @@ func New(ctx context.Context, instName string, stdout io.Writer, signalCh chan o
 	if err != nil {
 		return nil, fmt.Errorf("failed to create driver instance: %w", err)
 	}
+	defer func() {
+		if retErr != nil {
+			server.Stop(inst.Dir, false)
+		}
+	}()
 	if err := limayaml.Validate(inst.Config, true); err != nil {
 		return nil, fmt.Errorf("failed to validate the instance YAML after filling defaults: %w", err)
 	}
@@ -443,6 +448,18 @@ func (a *HostAgent) Run(ctx context.Context) error {
 		}
 		a.emitEvent(ctx, exitingEv)
 	}()
+	handedOff := false
+	driverStarted := false
+	defer func() {
+		if !handedOff {
+			if driverStarted {
+				if stopErr := a.driver.Stop(ctx); stopErr != nil {
+					logrus.WithError(stopErr).Warn("failed to stop driver after startup failure")
+				}
+			}
+			server.Stop(a.instDir, false)
+		}
+	}()
 	adjustNofileRlimit()
 
 	if limayaml.FirstUsernetIndex(a.instConfig) == -1 && limayaml.HostResolverEnabled(a.instConfig) {
@@ -473,6 +490,7 @@ func (a *HostAgent) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	driverStarted = true
 
 	if err := a.driver.AdditionalSetupForSSH(ctx); err != nil {
 		return err
@@ -534,6 +552,7 @@ func (a *HostAgent) Run(ctx context.Context) error {
 	}
 
 	if a.driver.Info(ctx).Features.CanRunGUI {
+		handedOff = true
 		go func() {
 			err = a.startRoutinesAndWait(ctx, errCh)
 			if err != nil {
@@ -542,6 +561,7 @@ func (a *HostAgent) Run(ctx context.Context) error {
 		}()
 		return a.driver.RunGUI(ctx)
 	}
+	handedOff = true
 	return a.startRoutinesAndWait(ctx, errCh)
 }
 
