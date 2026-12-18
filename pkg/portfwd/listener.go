@@ -18,6 +18,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 
+	"github.com/lima-vm/lima/v2/pkg/hostagent/events"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 )
 
@@ -27,9 +28,12 @@ type ClosableListeners struct {
 	udpListeners   map[string]net.PacketConn
 	listenersRW    sync.Mutex
 	udpListenersRW sync.Mutex
+	onEvent        func(*events.PortForwardEvent)
 }
 
-func NewClosableListener() *ClosableListeners {
+// NewClosableListener returns listeners that report each bind, bind failure and removal
+// to onEvent. If onEvent is nil, they don't report anything.
+func NewClosableListener(onEvent func(*events.PortForwardEvent)) *ClosableListeners {
 	listenConfig := net.ListenConfig{
 		Control: Control,
 	}
@@ -38,6 +42,7 @@ func NewClosableListener() *ClosableListeners {
 		listeners:    make(map[string]net.Listener),
 		udpListeners: make(map[string]net.PacketConn),
 		listenConfig: listenConfig,
+		onEvent:      onEvent,
 	}
 }
 
@@ -86,6 +91,7 @@ func (p *ClosableListeners) Remove(_ context.Context, protocol, hostAddress, gue
 		if ok {
 			listener.Close()
 			delete(p.listeners, key)
+			p.emitEvent(events.PortForwardEventStopping, protocol, hostAddress, guestAddress, nil)
 		}
 	case "udp":
 		p.udpListenersRW.Lock()
@@ -94,8 +100,29 @@ func (p *ClosableListeners) Remove(_ context.Context, protocol, hostAddress, gue
 		if ok {
 			listener.Close()
 			delete(p.udpListeners, key)
+			p.emitEvent(events.PortForwardEventStopping, protocol, hostAddress, guestAddress, nil)
 		}
 	}
+}
+
+// emitEvent reports a listener transition to onEvent, and logs each started forward.
+func (p *ClosableListeners) emitEvent(typ events.PortForwardEventType, protocol, hostAddress, guestAddress string, err error) {
+	if p.onEvent == nil {
+		return
+	}
+	if typ == events.PortForwardEventForwarding {
+		logrus.Infof("Forwarding %s from %s to %s", strings.ToUpper(protocol), guestAddress, hostAddress)
+	}
+	ev := &events.PortForwardEvent{
+		Type:      typ,
+		Protocol:  protocol,
+		GuestAddr: guestAddress,
+		HostAddr:  hostAddress,
+	}
+	if err != nil {
+		ev.Error = err.Error()
+	}
+	p.onEvent(ev)
 }
 
 func (p *ClosableListeners) forwardTCP(ctx context.Context, dialContext func(ctx context.Context, network string, addr string) (net.Conn, error), hostAddress, guestAddress string) {
@@ -110,11 +137,13 @@ func (p *ClosableListeners) forwardTCP(ctx context.Context, dialContext func(ctx
 	tcpLis, err := Listen(ctx, p.listenConfig, hostAddress)
 	if err != nil {
 		logListenError(err, "tcp", hostAddress)
+		p.emitEvent(events.PortForwardEventFailed, "tcp", hostAddress, guestAddress, err)
 		p.listenersRW.Unlock()
 		return
 	}
 	defer p.Remove(ctx, "tcp", hostAddress, guestAddress)
 	p.listeners[key] = tcpLis
+	p.emitEvent(events.PortForwardEventForwarding, "tcp", hostAddress, guestAddress, nil)
 	p.listenersRW.Unlock()
 	for {
 		conn, err := tcpLis.Accept()
@@ -145,11 +174,13 @@ func (p *ClosableListeners) forwardUnix(ctx context.Context, dialContext func(ct
 	unixLis, err := Listen(ctx, p.listenConfig, hostAddress)
 	if err != nil {
 		logListenError(err, "unix", hostAddress)
+		p.emitEvent(events.PortForwardEventFailed, "unix", hostAddress, guestAddress, err)
 		p.listenersRW.Unlock()
 		return
 	}
 	defer p.Remove(ctx, "unix", hostAddress, guestAddress)
 	p.listeners[key] = unixLis
+	p.emitEvent(events.PortForwardEventForwarding, "unix", hostAddress, guestAddress, nil)
 	p.listenersRW.Unlock()
 	for {
 		conn, err := unixLis.Accept()
@@ -233,11 +264,13 @@ func (p *ClosableListeners) forwardUDP(ctx context.Context, dialContext func(ctx
 	udpConn, err := ListenPacket(ctx, p.listenConfig, hostAddress)
 	if err != nil {
 		logListenError(err, "udp", hostAddress)
+		p.emitEvent(events.PortForwardEventFailed, "udp", hostAddress, guestAddress, err)
 		p.udpListenersRW.Unlock()
 		return
 	}
 	defer p.Remove(ctx, "udp", hostAddress, guestAddress)
 	p.udpListeners[key] = udpConn
+	p.emitEvent(events.PortForwardEventForwarding, "udp", hostAddress, guestAddress, nil)
 	p.udpListenersRW.Unlock()
 
 	HandleUDPConnection(ctx, dialContext, udpConn, guestAddress)
