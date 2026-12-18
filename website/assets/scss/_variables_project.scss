@@ -27,6 +27,16 @@ $td-sidebar-tree-root-color: #222 !default;
   text-shadow: none !important;
 }
 
+.lima-showcase {
+  background: mix($secondary, white, 8%);
+  margin-inline: calc(-.5 * var(--bs-gutter-x));
+  padding-block: clamp(3rem, 5vw, 5rem);
+
+  .asciinema-window {
+    box-shadow: 0 1rem 2rem rgba(28, 40, 10, .15) !important;
+  }
+}
+
 .cncf-logo {
   width: 20rem;
   max-width: 80%;

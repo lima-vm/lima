@@ -21,12 +21,32 @@ linkTitle = "Lima"
   Lima launches Linux virtual machines with automatic file sharing and port forwarding (similar to WSL2).
 </p>
 {{% /blocks/lead %}}
+
 {{< blocks/section color="dark" type="row" >}}
 
   {{< blocks/helpfullinks >}}
 
 {{< /blocks/section >}}
 
-{{< blocks/adopters >}}
+<section class="lima-showcase">
+  <div class="container px-lg-4">
+    <div class="row align-items-center gy-4 gx-lg-5">
+      <div class="col-lg-5 text-center text-lg-start">
+        <h2 class="display-6 fw-bold mb-3">See Lima in action</h2>
+        <p class="fs-5 text-body-secondary mb-4">Watch how Lima forwards ports and shares files between your host and a Linux VM running Nginx.</p>
+        <a class="btn btn-secondary fw-semibold px-4 py-2" href="{{< relref "/docs/screencasts" >}}">
+          Watch all screencasts <i class="fas fa-arrow-right ms-2" aria-hidden="true"></i>
+        </a>
+      </div>
+      <div class="col-lg-7">
+        {{< asciinema cast="casts/port-forward-mount.cast" title="nginx" minHeight="auto" >}}
+      </div>
+    </div>
+  </div>
+</section>
 
-{{< blocks/cncf >}}
+<div class="row py-5 text-center">
+  {{< blocks/adopters >}}
+  <hr class="my-4">
+  {{< blocks/cncf >}}
+</div>

@@ -1,6 +1,6 @@
 ---
 title: Templates
-weight: 4
+weight: 5
 ---
 
 {{% readtemplates "/templates/README.md" %}}
