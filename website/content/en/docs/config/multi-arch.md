@@ -97,6 +97,8 @@ This mode was previously called "Fast mode" in this documentation.
 This mode uses QEMU User Mode Emulation.
 QEMU User Mode Emulation is significantly faster than QEMU System Mode Emulation, but it often sacrifices compatibility.
 
+### containerd
+
 Set up:
 ```bash
 lima sudo systemctl start containerd
@@ -119,6 +121,29 @@ $ lima nerdctl push --all-platforms example.com/foo:latest
 ```
 
 See also https://github.com/containerd/nerdctl/blob/main/docs/multi-platform.md
+
+### Docker and Podman
+
+Register QEMU once in the VM using a rootful engine. For rootless builds, temporarily enable a rootful engine in the same VM for registration, then switch back.
+
+{{< tabpane text=true >}}
+{{% tab header="Docker" %}}
+```bash
+limactl start template:docker-rootful
+limactl shell docker-rootful docker run --privileged --rm docker.io/tonistiigi/binfmt:qemu-v10.0.4-56@sha256:30cc9a4d03765acac9be2ed0afc23af1ad018aed2c28ea4be8c2eb9afe03fbd1 --install all
+limactl shell docker-rootful docker run --rm --platform linux/amd64 docker.io/library/alpine uname -m
+limactl shell docker-rootful docker build --platform linux/amd64 -t example.com/foo:amd64 .
+```
+{{% /tab %}}
+{{% tab header="Podman" %}}
+```bash
+limactl start template:podman-rootful
+limactl shell podman-rootful sudo podman run --privileged --rm docker.io/tonistiigi/binfmt:qemu-v10.0.4-56@sha256:30cc9a4d03765acac9be2ed0afc23af1ad018aed2c28ea4be8c2eb9afe03fbd1 --install all
+limactl shell podman-rootful sudo podman run --rm --platform linux/amd64 docker.io/library/alpine uname -m
+limactl shell podman-rootful sudo podman build --platform linux/amd64 -t example.com/foo:amd64 .
+```
+{{% /tab %}}
+{{< /tabpane >}}
 
 ### [Rosetta: Intel containers on ARM VM on ARM Host](#rosetta) {#rosetta}
 <a id="fast-mode-2"></a>
