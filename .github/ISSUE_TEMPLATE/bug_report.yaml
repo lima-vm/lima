@@ -1,7 +1,48 @@
 name: Bug report
-description: Report a potential bug
+description: Report a bug you have encountered
+labels: ["bug"]
 body:
+- type: markdown
+  attributes:
+    value: |
+      Do not report security vulnerabilities here; follow <https://github.com/lima-vm/.github/blob/main/SECURITY.md> instead.
+      For questions, use [GitHub Discussions](https://github.com/lima-vm/lima/discussions) or [Slack (`#lima`)](https://slack.cncf.io).
+- type: checkboxes
+  attributes:
+    label: Reproduction
+    description: >-
+      If you could not reproduce it but the finding seems critical (e.g., data loss or wide user impact),
+      leave this unchecked and explain your reasoning in the description.
+    options:
+    - label: I have reproduced this problem on a running instance.
 - type: textarea
   attributes:
     label: Description
-    description: Please make sure to include the version of Lima and the host OS
+    description: What happened, and what did you expect to happen?
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Steps to reproduce
+    placeholder: |
+      1. limactl start template:default
+      2. ...
+  validations:
+    required: true
+- type: input
+  attributes:
+    label: Lima version
+    description: Output of `limactl --version`
+  validations:
+    required: true
+- type: input
+  attributes:
+    label: Host OS
+    description: e.g., macOS 15.5 (arm64), Ubuntu 24.04 (amd64), Windows 11 (WSL2)
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Logs or error output
+    description: Relevant output, e.g. from `limactl start --debug` or `~/.lima/<INSTANCE>/ha.stderr.log`
+    render: text

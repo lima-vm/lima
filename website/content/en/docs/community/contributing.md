@@ -9,58 +9,58 @@ Bugs and feature requests can be submitted via <https://github.com/lima-vm/lima/
 
 For asking questions, use [GitHub Discussions](https://github.com/lima-vm/lima/discussions) or [Slack (`#lima`)](https://slack.cncf.io).
 
-For reporting vulnerabilities, see <https://github.com/lima-vm/.github/blob/main/SECURITY.md>.
+Security vulnerabilities must not be reported as public issues; follow the process in <https://github.com/lima-vm/.github/blob/main/SECURITY.md> instead.
 
 ## Contributing code
 
 ### Getting Involved
 
-We welcome new contributors! Here are some ways to get started and engage with the Lima community:
+We welcome new contributors and we’re glad to have you here, your contributions make Lima better!
 
-#### Introduce Yourself
-
-- Join our [community communication channels](https://lima-vm.io/docs/community/#communication-channels) (Slack, GitHub Discussions, Zoom meetings) and say hello! Let us know your interests and how you’d like to help. Also share how your [organization](https://github.com/lima-vm/lima/discussions/2390) is involved with Lima.
-
-#### Learn Where Work Is Needed
-
-- Check the [Lima Roadmap](https://lima-vm.io/docs/community/roadmap/), related [issues](https://github.com/lima-vm/lima/issues), and [discussions](https://github.com/lima-vm/lima/discussions) to see ongoing and planned work.
-- Read through the [documentation](https://lima-vm.io/docs/) to understand the project’s goals and architecture.
-
-#### Find Open Issues
-
-- Browse [GitHub Issues](https://github.com/lima-vm/lima/issues) labeled as [`good first issue`](https://github.com/lima-vm/lima/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) for tasks that are great for new contributors.
-- If you’re unsure where to start, ask in the community channels or open a new discussion.
-
-We’re glad to have you here, your contributions make Lima better!
+- Say hello in our [community channels](https://lima-vm.io/docs/community/#communication-channels), and share how your [organization](https://github.com/lima-vm/lima/discussions/2390) uses Lima.
+- See the [roadmap](https://lima-vm.io/docs/community/roadmap/), [issues](https://github.com/lima-vm/lima/issues), and [discussions](https://github.com/lima-vm/lima/discussions) for ongoing and planned work.
+- Start with issues labeled [`good first issue`](https://github.com/lima-vm/lima/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and ask to be assigned, or ask in the community channels if you're unsure where to start.
 
 ### Sending pull requests
 
 Pull requests can be submitted to <https://github.com/lima-vm/lima/pulls>. Please ensure that you are familiar with the below policies before submitting pull requests.
 
 #### Talk first, code later
-Before opening a pull request, open an issue first and explain your idea. Approval can be given as an approved comment, or by adding the `ready-to-work` label. It is okay to submit a pull request before the issue is approved, but keep in mind that unapproved work may not be merged and you risk wasting your effort.
+AI tools make code fast to write, but not to review. To keep review sustainable, Lima follows an "issue first" policy.
+
+Before opening a pull request, please open an issue to explain your idea, and wait for a maintainer to assign it to you. If nobody has assigned it within a week, feel free to open a pull request linked to it.
+
+Pull requests that are not linked to an issue assigned to you may be closed without review.
 
 **Exceptions (issue is not required first):**
 - Pull requests from maintainers.
 - Very small fixes _(for example typos, or a pull request touching fewer than 2 files with about 10 lines of change.)_
-- Simple tool or dependency updates.
+- Simple tool, dependency (for example when Dependabot fails) or template updates.
+- Fixing dead links.
+
+If an assignee of an existing issue seems inactive, ask them first; if they don't reply, you may take over.
 
 #### One fix per pull request
-Each pull request should fix one specific thing. Do not mix unrelated changes in one pull request. For large, ground-breaking work that needs many changes to test CI or integration, a draft pull request is okay first. After that, split the work into smaller pull requests that depend on each other.
+Each pull request should fix one thing; do not mix unrelated changes. For large work that needs many changes to test CI or integration, start with a draft pull request, then split it into smaller dependent pull requests.
 
-It is highly suggested to add [tests]({{< ref "/docs/dev/testing" >}}) for every non-trivial pull requests.
-A test can be implemented as a unit test rather than an integration test when it is possible,
-to avoid slowing the integration test CI.
+Please add [tests]({{< ref "/docs/dev/testing" >}}) for non-trivial pull requests, preferring unit tests over integration tests where possible to keep the integration CI fast.
 
-Usually, all commits in a PR need to be squashed to a single commit before it can be merged. Rebase on the latest `master` branch in case GitHub shows that there are merge conflicts! For tips on squashing commits and rebasing before submitting your pull request, see [Git Tips]({{< ref "/docs/dev/git" >}}).
+Commits usually need to be squashed into one before merging. Rebase on the latest `master` if GitHub reports merge conflicts. See [Git Tips]({{< ref "/docs/dev/git" >}}) for help with squashing and rebasing.
 
-### AI Contribution Rules
+#### Test your changes before submitting
+Please test every code change on a running Lima VM instance; a passing build or unit tests alone are not enough. New contributors, please also include logs or screenshots from the VM instance under a "How I tested this" section of the pull request description, showing that the issue is fixed or the feature works.
 
-Lima welcomes help from AI tools, but we only accept high-quality pull requests. These rules help keep review time useful and fair for maintainers.
+💡 **Tip:** When pasting logs directly, use the `/details` command in the pull request description (which inserts a collapsible `<details>` block) under "How I tested this" to keep the description tidy.
+
+Without evidence of testing, we may have to close the pull request without review. This helps keep review time useful and fair for maintainers.
 
 #### Humans are responsible for all content
 
-All content in your pull request whether written directly by you or generated with AI tools must be reviewed and edited by you. You are responsible for ensuring the description is clear, accurate, and free of errors. It is often discouraged to have long AI-generated text blocks for pull request description, as reviewers need clear explanations directly from the contributor. When reviewers leave review comments, reply yourself without relying on AI tools.
+Please review everything in your pull request carefully, whether you wrote it or an AI tool did. If AI helped write any part of it, run a separate AI review before opening the pull request, and address the findings or explain in the description why you did not.
+
+💡 **Tip:** The review may use the same model or tool, but must start in a fresh session without the implementation conversation. A session that wrote the code tends to defend its own approach; a fresh one is better at spotting flaws.
+
+You are responsible for a clear and accurate description. Avoid long AI-generated descriptions; reviewers want explanations from you directly. Reply to review comments yourself, without relying on AI tools.
 
 #### Legal sign-off (DCO)
 
@@ -73,7 +73,22 @@ If you use AI-generated code, you must:
 
 #### Mention AI usage
 
-If you used AI tools while preparing your pull request, disclose that in the pull request description using an `Assisted-by: AI_TOOL_NAME` trailer (see [Linux kernel coding assistants policy](https://docs.kernel.org/process/coding-assistants.html)). `Co-Authored-By` trailers added by AI tools are also acceptable and will not block a pull request from being merged.
+If you used an AI coding assistant while preparing a change, disclose it with an `Assisted-by:` tag:
+
+- `Assisted-by: LLM` is the standard form; any free-form variant naming the assistant and/or model
+  (e.g. `Assisted-by: Claude Opus`) is equally acceptable. The tag is a free-form, self-asserted
+  disclosure - it just needs to make visible to reviewers that an LLM helped.
+- Put it where it is most visible for the change: in the squashed commit message (the durable place,
+  as in the Linux kernel) or in the pull request "AI Usage" section - both are accepted.
+- If your assistant added a `Co-Authored-By` trailer, that is also accepted as a disclosure, even
+  though an assistant cannot be an author in the legal or copyright sense.
+- The exception is `Signed-off-by`: that must always be you. See
+  [Developer Certificate of Origin](#developer-certificate-of-origin-dco) above.
+
+(For context, this policy is modeled on the [Linux kernel's AI coding assistants
+policy](https://docs.kernel.org/process/coding-assistants.html), without the
+optional analysis-tool entries, which do not apply to Lima's Go and shell
+tooling.)
 
 #### Enforcement
 
