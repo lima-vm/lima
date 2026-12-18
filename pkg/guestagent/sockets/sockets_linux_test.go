@@ -5,8 +5,10 @@ package sockets
 
 import (
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
+	"slices"
 	"testing"
 
 	"github.com/mdlayher/netlink"
@@ -111,28 +113,38 @@ func TestListS_Integration(t *testing.T) {
 	assert.NilError(t, err, "NewLister error")
 	defer lister.Close()
 	_, err = lister.List()
-	if err != nil {
-		t.Skipf("skipping: cannot query netlink inet_diag (%v)", err)
-	}
-	// No assertions: presence of error-free call is sufficient.
+	assert.NilError(t, err)
 }
 
-func TestListWarnsOnceWhenSockDiagFails(t *testing.T) {
+// listenTCP4 returns the port of a new TCP listener on 127.0.0.1.
+func listenTCP4(t *testing.T) uint16 {
+	t.Helper()
+	var lc net.ListenConfig
+	l, err := lc.Listen(t.Context(), "tcp4", "127.0.0.1:0")
+	assert.NilError(t, err)
+	t.Cleanup(func() { l.Close() })
+	return uint16(l.Addr().(*net.TCPAddr).Port)
+}
+
+func hasTCPListener(sockets []Socket, port uint16) bool {
+	return slices.ContainsFunc(sockets, func(s Socket) bool {
+		return s.Kind == TCP && s.Port == port && s.State == TCPListen
+	})
+}
+
+func TestListWithoutSockDiag(t *testing.T) {
 	hook := logrustest.NewGlobal()
 	defer hook.Reset()
 	out := logrus.StandardLogger().Out
 	logrus.SetOutput(io.Discard)
 	defer logrus.SetOutput(out)
+	port := listenTCP4(t)
 
-	lister, err := NewLister()
-	assert.NilError(t, err)
-	// A closed connection makes every sock_diag query fail.
-	assert.NilError(t, lister.Close())
-
+	lister := &Lister{dialErr: errors.New("no sock_diag")}
 	for range 2 {
 		sockets, err := lister.List()
 		assert.NilError(t, err)
-		assert.Equal(t, len(sockets), 0)
+		assert.Check(t, hasTCPListener(sockets, port), "listener on 127.0.0.1:%d not in %v", port, sockets)
 	}
 	var warnings []*logrus.Entry
 	for _, e := range hook.AllEntries() {
@@ -142,4 +154,20 @@ func TestListWarnsOnceWhenSockDiagFails(t *testing.T) {
 	}
 	assert.Equal(t, len(warnings), 1)
 	assert.Equal(t, warnings[0].Data["kind"], TCP)
+	assert.NilError(t, lister.Close())
+}
+
+func TestListWhenSockDiagQueryFails(t *testing.T) {
+	port := listenTCP4(t)
+	lister, err := NewLister()
+	assert.NilError(t, err)
+	if lister.conn == nil {
+		t.Skipf("skipping: no sock_diag (%v)", lister.dialErr)
+	}
+	// A closed connection makes every sock_diag query fail.
+	assert.NilError(t, lister.conn.Close())
+
+	sockets, err := lister.List()
+	assert.NilError(t, err)
+	assert.Check(t, hasTCPListener(sockets, port), "listener on 127.0.0.1:%d not in %v", port, sockets)
 }
