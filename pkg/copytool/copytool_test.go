@@ -372,3 +372,35 @@ func TestSSHOptsForInstanceMultiplexing(t *testing.T) {
 		assert.Equal(t, len(mux), 3, "other platforms multiplex: %v", opts)
 	}
 }
+
+// TestSSHCommandOnGuestEndsOptionParsing verifies that the destination is passed
+// after "--", so that a user.name starting with a dash cannot reach ssh as an
+// option such as -oProxyCommand. user.name is not validated.
+func TestSSHCommandOnGuestEndsOptionParsing(t *testing.T) {
+	limaHome := t.TempDir()
+	t.Setenv("LIMA_HOME", limaHome)
+	// CommonOpts requires the internal identity to exist.
+	configDir := filepath.Join(limaHome, "_config")
+	assert.NilError(t, os.MkdirAll(configDir, 0o700))
+	assert.NilError(t, os.WriteFile(filepath.Join(configDir, filenames.UserPrivateKey), nil, 0o600))
+
+	name := "-oProxyCommand=touch pwned"
+	inst := &limatype.Instance{
+		// Keep the directory short: SSHOpts rejects a control socket path over
+		// UNIX_PATH_MAX, which the temp directory on macOS exceeds on its own.
+		Dir:          filepath.Join("/tmp", "test-instance"),
+		SSHAddress:   "127.0.0.1",
+		SSHLocalPort: 60022,
+		Config:       &limatype.LimaYAML{User: limatype.User{Name: &name}},
+	}
+
+	cmd, err := sshCommandOnGuest(t.Context(), inst, "true")
+	if err != nil {
+		t.Skip("ssh not found:", err)
+	}
+
+	dest := name + "@" + inst.SSHAddress
+	sep := slices.Index(cmd.Args, "--")
+	assert.Assert(t, sep != -1, "ssh args must contain the %#q separator: %v", "--", cmd.Args)
+	assert.Assert(t, slices.Index(cmd.Args, dest) > sep, "destination %#q must come after %#q: %v", dest, "--", cmd.Args)
+}

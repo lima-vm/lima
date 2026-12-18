@@ -88,6 +88,10 @@ func sshCommandOnGuest(ctx context.Context, inst *limatype.Instance, script stri
 	sshArgs = append(sshArgs, sshutil.SSHArgsFromOpts(sshOpts)...)
 	sshArgs = append(sshArgs,
 		"-p", fmt.Sprintf("%d", inst.SSHLocalPort),
+		// End option parsing before the destination, so that a user.name
+		// starting with a dash is read as part of it rather than as an ssh
+		// option such as -oProxyCommand. user.name is not validated.
+		"--",
 		*inst.Config.User.Name+"@"+inst.SSHAddress,
 		script,
 	)
