@@ -4,6 +4,7 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -108,4 +109,74 @@ func TestDiskDeleteActionSuccessAndSingleFailure(t *testing.T) {
 	assert.ErrorContains(t, err, "locked1")
 	_, statErr := os.Stat(lockedDir)
 	assert.NilError(t, statErr, "locked disk directory should still exist")
+}
+
+func newTestDiskCreateCommand(t *testing.T, size, format string) *cobra.Command {
+	t.Helper()
+	cmd := &cobra.Command{}
+	cmd.Flags().String("size", "", "")
+	cmd.Flags().String("format", "qcow2", "")
+	assert.NilError(t, cmd.Flags().Set("size", size))
+	assert.NilError(t, cmd.Flags().Set("format", format))
+	cmd.SetContext(t.Context())
+	return cmd
+}
+
+func TestDiskCreateActionRejectsNonPositiveSize(t *testing.T) {
+	for _, size := range []string{"0", "0B", "0GiB"} {
+		t.Run(size, func(t *testing.T) {
+			t.Setenv("LIMA_HOME", t.TempDir())
+			err := diskCreateAction(newTestDiskCreateCommand(t, size, "qcow2"), []string{"dzero"})
+			assert.ErrorContains(t, err, "must be greater than 0")
+			diskDir, dirErr := store.DiskDir("dzero")
+			assert.NilError(t, dirErr)
+			_, statErr := os.Stat(diskDir)
+			assert.ErrorIs(t, statErr, fs.ErrNotExist)
+		})
+	}
+}
+
+func TestDiskDeleteActionForceUninspectableDisk(t *testing.T) {
+	t.Run("corrupt datadisk requires force", func(t *testing.T) {
+		t.Setenv("LIMA_HOME", t.TempDir())
+		diskDir, err := store.DiskDir("badqcow")
+		assert.NilError(t, err)
+		assert.NilError(t, os.MkdirAll(diskDir, 0o755))
+		qcow2Header := make([]byte, 72)
+		copy(qcow2Header, "QFI\xfb\x00\x00\x00\x02")
+		qcow2Header[23] = 16
+		assert.NilError(t, os.WriteFile(filepath.Join(diskDir, filenames.DataDisk), qcow2Header, 0o644))
+
+		cmd := newTestDiskDeleteCommand(t)
+		assert.Assert(t, diskDeleteAction(cmd, []string{"badqcow"}) != nil)
+		_, statErr := os.Stat(diskDir)
+		assert.NilError(t, statErr)
+
+		forceCmd := newTestDiskDeleteCommand(t)
+		assert.NilError(t, forceCmd.Flags().Set("force", "true"))
+		assert.NilError(t, diskDeleteAction(forceCmd, []string{"badqcow"}))
+		_, statErr = os.Stat(diskDir)
+		assert.ErrorIs(t, statErr, fs.ErrNotExist)
+	})
+
+	t.Run("missing datadisk removed with force", func(t *testing.T) {
+		t.Setenv("LIMA_HOME", t.TempDir())
+		diskDir, err := store.DiskDir("emptydir")
+		assert.NilError(t, err)
+		assert.NilError(t, os.MkdirAll(diskDir, 0o755))
+
+		forceCmd := newTestDiskDeleteCommand(t)
+		assert.NilError(t, forceCmd.Flags().Set("force", "true"))
+		assert.NilError(t, diskDeleteAction(forceCmd, []string{"emptydir"}))
+		_, statErr := os.Stat(diskDir)
+		assert.ErrorIs(t, statErr, fs.ErrNotExist)
+	})
+
+	t.Run("nonexistent and invalid names with force", func(t *testing.T) {
+		t.Setenv("LIMA_HOME", t.TempDir())
+		forceCmd := newTestDiskDeleteCommand(t)
+		assert.NilError(t, forceCmd.Flags().Set("force", "true"))
+		assert.NilError(t, diskDeleteAction(forceCmd, []string{"nonexistent"}))
+		assert.ErrorContains(t, diskDeleteAction(forceCmd, []string{"../bad"}), "identifier")
+	})
 }
