@@ -166,6 +166,7 @@ ssh:
   # The ssh agent socket can be mounted in a container at the path `/run/host-services/ssh-auth.sock`.
   # Set the environment variable `SSH_AUTH_SOCK` value to the path above.
   # The socket is accessible by the non-root user inside the Lima instance.
+  # `/run/host-services/ssh-auth.sock` is only set up on Linux guests.
   # 🟢 Builtin default: false
   forwardAgent: null
   # Forward X11 into the instance
