@@ -107,6 +107,7 @@ func newStartCommand() *cobra.Command {
 	}
 	startCommand.Flags().Duration("timeout", instance.DefaultWatchHostAgentEventsTimeout, "Duration to wait for the instance to be running before timing out")
 	startCommand.Flags().Bool("progress", false, "Show provision script progress by tailing cloud-init logs")
+	startCommand.Flags().Bool("serial", false, "Show serial console output during boot")
 	startCommand.SetHelpFunc(func(cmd *cobra.Command, _ []string) {
 		printCommandSummary(cmd)
 
@@ -671,6 +672,13 @@ func startAction(cmd *cobra.Command, args []string) error {
 	progress, err := cmd.Flags().GetBool("progress")
 	if err != nil {
 		return err
+	}
+	serial, err := cmd.Flags().GetBool("serial")
+	if err != nil {
+		return err
+	}
+	if serial {
+		ctx = instance.WithShowSerial(ctx)
 	}
 
 	return instance.Start(ctx, inst, launchHostAgentForeground, progress)

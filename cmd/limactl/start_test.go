@@ -112,3 +112,15 @@ func TestRemoveStaleHostAgentFilesRemovesInProcessDriver(t *testing.T) {
 	_, err := os.Stat(driverPID)
 	assert.Assert(t, os.IsNotExist(err), "an in-process driver's PID file should have been removed")
 }
+
+func TestStartCommandSerialFlag(t *testing.T) {
+	cmd := newTestStartCommand(t)
+	serial, err := cmd.Flags().GetBool("serial")
+	assert.NilError(t, err)
+	assert.Assert(t, !serial, "--serial should default to false")
+
+	assert.NilError(t, cmd.Flags().Set("serial", "true"))
+	serial, err = cmd.Flags().GetBool("serial")
+	assert.NilError(t, err)
+	assert.Assert(t, serial, "--serial should be true when set")
+}
