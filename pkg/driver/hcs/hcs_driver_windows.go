@@ -184,17 +184,17 @@ func (l *LimaHcsDriver) BootScripts(_ context.Context) (map[string][]byte, error
 	return nil, nil
 }
 
-func (l *LimaHcsDriver) InspectStatus(ctx context.Context, inst *limatype.Instance) string {
+func (l *LimaHcsDriver) InspectStatus(ctx context.Context, inst *limatype.Instance) limatype.Status {
 	inst.SSHLocalPort = 22
 	state, err := getComputeSystemState(ctx, "lima-"+inst.Name)
 	if err != nil {
 		if errors.Is(err, errNotFound) {
 			inst.Status = limatype.StatusUnknown
-			return string(inst.Status)
+			return inst.Status
 		}
 		inst.Status = limatype.StatusBroken
 		inst.Errors = append(inst.Errors, fmt.Errorf("failed to inspect HCS sompute system: %w", err))
-		return string(inst.Status)
+		return inst.Status
 	}
 	if state == "Running" {
 		inst.Status = limatype.StatusRunning
@@ -202,13 +202,13 @@ func (l *LimaHcsDriver) InspectStatus(ctx context.Context, inst *limatype.Instan
 		if err != nil {
 			logrus.Errorf("failed to get HCN endpoint: %s", err.Error())
 			inst.Status = limatype.StatusBroken
-			return string(inst.Status)
+			return inst.Status
 		}
 		ips := e.IpConfigurations
 		if len(ips) == 0 {
 			logrus.Errorf("the HCN endpoint for instance %#q does not have an IP address yet", inst.Name)
 			inst.Status = limatype.StatusBroken
-			return string(inst.Status)
+			return inst.Status
 		}
 		ip := ips[0]
 		l.sshAddress = ip.IpAddress
@@ -216,7 +216,7 @@ func (l *LimaHcsDriver) InspectStatus(ctx context.Context, inst *limatype.Instan
 	} else {
 		inst.Status = limatype.StatusStopped
 	}
-	return string(inst.Status)
+	return inst.Status
 }
 
 func (l *LimaHcsDriver) Delete(_ context.Context) error {
