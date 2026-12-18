@@ -93,6 +93,9 @@ func Validate(y *limatype.LimaYAML, warn bool) error {
 			if f.Kernel.Arch != f.Arch {
 				errs = errors.Join(errs, fmt.Errorf("images[%d].kernel has unexpected architecture %#q, must be %#q", i, f.Kernel.Arch, f.Arch))
 			}
+			if p := f.Kernel.PathInArchive; p != "" && (path.IsAbs(p) || !filepath.IsLocal(p)) {
+				errs = errors.Join(errs, fmt.Errorf("images[%d].kernel.pathInArchive must be a relative path inside the archive, got %#q", i, p))
+			}
 		}
 		if f.Initrd != nil {
 			err := validateFileObject(*f.Initrd, fmt.Sprintf("images[%d].initrd", i))
@@ -497,6 +500,9 @@ func Validate(y *limatype.LimaYAML, warn bool) error {
 			}
 		}
 	}
+	if err := validateGuestInit(y); err != nil {
+		errs = errors.Join(errs, err)
+	}
 	if y.Plain != nil && *y.Plain {
 		const portRangeWarnThreshold = 10
 		for i, rule := range y.PortForwards {
@@ -867,4 +873,43 @@ func overlappingMountWarnings(mounts []limatype.Mount) []string {
 		}
 	}
 	return warnings
+}
+
+func validateGuestInit(y *limatype.LimaYAML) error {
+	if y.GuestInit == nil {
+		return nil
+	}
+	switch *y.GuestInit {
+	case limatype.GuestInitCloudInit:
+		return nil
+	case limatype.GuestInitLima:
+	default:
+		return fmt.Errorf("field `guestInit` must be %#q or %#q; got %#q", limatype.GuestInitCloudInit, limatype.GuestInitLima, *y.GuestInit)
+	}
+	var errs error
+	if y.OS != nil && *y.OS != limatype.LINUX {
+		errs = errors.Join(errs, fmt.Errorf("field `guestInit: %s` is only supported for Linux guests; got %#q", limatype.GuestInitLima, *y.OS))
+	}
+	// TODO: support other drivers that boot a kernel directly (e.g., krunkit, and drivers on Linux hosts).
+	if y.VMType != nil && *y.VMType != limatype.VZ {
+		errs = errors.Join(errs, fmt.Errorf("field `guestInit: %s` is currently only supported for vmType %#q; got %#q", limatype.GuestInitLima, limatype.VZ, *y.VMType))
+	}
+	// No systemd services run in the guest, including the guest agent daemon, which mounts,
+	// port forwarding, and containerd depend on.
+	if y.Plain != nil && !*y.Plain {
+		errs = errors.Join(errs, fmt.Errorf("field `guestInit: %s` currently requires `plain: true`", limatype.GuestInitLima))
+	}
+	for i, img := range y.Images {
+		if y.Arch != nil && img.Arch != *y.Arch {
+			continue
+		}
+		if img.Kernel == nil {
+			errs = errors.Join(errs, fmt.Errorf("field `guestInit: %s` requires direct kernel boot, but images[%d].kernel is not set", limatype.GuestInitLima, i))
+		}
+		// Lima writes its own initrd to the instance's initrd file.
+		if img.Initrd != nil {
+			errs = errors.Join(errs, fmt.Errorf("field `guestInit: %s` cannot be used with images[%d].initrd", limatype.GuestInitLima, i))
+		}
+	}
+	return errs
 }

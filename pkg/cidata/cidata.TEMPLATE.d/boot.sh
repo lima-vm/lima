@@ -187,7 +187,8 @@ fi
 
 USER_SCRIPT="${LIMA_CIDATA_HOME}/.lima-user-script"
 if [ -d "${LIMA_CIDATA_MNT}"/provision.user ]; then
-	if [ "$UNAME" = "Linux" ] && [ ! -f /sbin/openrc-run ]; then
+	# Only systemd starts the user manager; without systemd (OpenRC, guestInit: lima) waiting would never end.
+	if [ "$UNAME" = "Linux" ] && [ -d /run/systemd/system ]; then
 		until [ -e "/run/user/${LIMA_CIDATA_UID}/systemd/private" ]; do sleep 3; done
 	fi
 	params=$(grep -o '^PARAM_[^=]*' "${LIMA_CIDATA_MNT}"/param.env | paste -sd , -)

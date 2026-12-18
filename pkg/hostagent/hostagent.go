@@ -78,6 +78,10 @@ type HostAgent struct {
 
 	iid string // instance ID, changes on every boot
 
+	// guestReadyNotified is set when the driver has confirmed that boot.sh has finished and
+	// that the SSH server accepts connections, in plain mode (see driver.DriverFeatures).
+	guestReadyNotified bool
+
 	sshHostKeyPinned         bool // set by pinSSHHostKey
 	sshHostKeyMismatchWarned bool // set by pinSSHHostKey
 	sshHostKeyNotGuestLogged bool // set by pinSSHHostKey
@@ -260,22 +264,23 @@ func New(ctx context.Context, instName string, stdout io.Writer, signalCh chan o
 	rules := portForwardRules(inst.Dir, inst.Config.User, inst.Param, sshLocalPort, inst.Config.PortForwards)
 
 	a := &HostAgent{
-		instConfig:        inst.Config,
-		sshLocalPort:      sshLocalPort,
-		udpDNSLocalPort:   udpDNSLocalPort,
-		tcpDNSLocalPort:   tcpDNSLocalPort,
-		instDir:           inst.Dir,
-		instName:          instName,
-		instSSHAddress:    inst.SSHAddress,
-		sshExe:            sshExe,
-		sshOpts:           sshOpts,
-		sshConfig:         sshConfig,
-		driver:            limaDriver,
-		signalCh:          signalCh,
-		eventEnc:          json.NewEncoder(stdout),
-		iid:               iid,
-		guestAgentAliveCh: make(chan struct{}),
-		showProgress:      o.showProgress,
+		instConfig:         inst.Config,
+		sshLocalPort:       sshLocalPort,
+		udpDNSLocalPort:    udpDNSLocalPort,
+		tcpDNSLocalPort:    tcpDNSLocalPort,
+		instDir:            inst.Dir,
+		instName:           instName,
+		instSSHAddress:     inst.SSHAddress,
+		sshExe:             sshExe,
+		sshOpts:            sshOpts,
+		sshConfig:          sshConfig,
+		driver:             limaDriver,
+		signalCh:           signalCh,
+		eventEnc:           json.NewEncoder(stdout),
+		iid:                iid,
+		guestReadyNotified: info.Features.GuestReadyNotified && *inst.Config.Plain && *inst.Config.OS == limatype.LINUX,
+		guestAgentAliveCh:  make(chan struct{}),
+		showProgress:       o.showProgress,
 	}
 	a.grpcPortForwarder = portfwd.NewPortForwarder(rules, ignoreTCP, ignoreUDP, func(ev *events.PortForwardEvent) {
 		a.emitPortForwardEvent(context.Background(), ev)
@@ -680,6 +685,13 @@ func (a *HostAgent) startHostAgentRoutines(ctx context.Context) error {
 		totalSteps++ // for the explicit "guest agent is running" wait
 	}
 	step := 0
+	if a.guestReadyNotified {
+		// The requirements that would check the guest over SSH are skipped, but the SSH host key
+		// still has to be pinned before anything connects to the guest.
+		if err := a.pinSSHHostKeyWithRetry(ctx); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	if err := a.waitForRequirements(ctx, "essential", essentialReqs, &step, totalSteps); err != nil {
 		errs = append(errs, err)
 	}

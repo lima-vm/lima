@@ -158,7 +158,8 @@ func TestFillDefault(t *testing.T) {
 			UID:              new(uint32(uid)),
 			PasswordlessSudo: new(true),
 		},
-		TPM: new(false),
+		TPM:       new(false),
+		GuestInit: new(limatype.GuestInitCloudInit),
 	}
 
 	defaultPortForward := limatype.PortForward{
@@ -337,6 +338,7 @@ func TestFillDefault(t *testing.T) {
 	expect.NestedVirtualization = new(false)
 	expect.NetworkOpts.HostLoopback = new(true)
 	expect.TPM = new(false)
+	expect.GuestInit = new(limatype.GuestInitCloudInit)
 
 	FillDefault(t.Context(), &y, &limatype.LimaYAML{}, &limatype.LimaYAML{}, filePath, false)
 	assert.DeepEqual(t, &y, &expect, opts...)
@@ -468,7 +470,8 @@ func TestFillDefault(t *testing.T) {
 				"minimumVersion": "9.1.0",
 			},
 		},
-		TPM: new(true),
+		TPM:       new(true),
+		GuestInit: new(limatype.GuestInitLima),
 	}
 
 	expect = d
@@ -576,6 +579,7 @@ func TestFillDefault(t *testing.T) {
 		},
 		GuestInstallPrefix: new("/usr"),
 		UpgradePackages:    new(true),
+		GuestInit:          new(limatype.GuestInitCloudInit),
 		Containerd: limatype.Containerd{
 			System: new(true),
 			User:   new(false),
@@ -768,6 +772,7 @@ func TestFillDefault(t *testing.T) {
 		},
 	}
 	expect.TPM = new(false)
+	expect.GuestInit = new(limatype.GuestInitCloudInit)
 
 	FillDefault(t.Context(), &y, &d, &o, filePath, false)
 	assert.DeepEqual(t, &y, &expect, opts...)

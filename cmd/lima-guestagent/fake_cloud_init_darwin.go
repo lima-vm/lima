@@ -4,6 +4,8 @@
 package main
 
 import (
+	"os"
+
 	"github.com/spf13/cobra"
 
 	"github.com/lima-vm/lima/v2/pkg/guestagent/fakecloudinit"
@@ -20,5 +22,5 @@ func newFakeCloudInitCommand() *cobra.Command {
 
 func fakeCloudInitAction(cmd *cobra.Command, _ []string) error {
 	ctx := cmd.Context()
-	return fakecloudinit.Run(ctx)
+	return fakecloudinit.Run(ctx, "/Volumes/cidata", os.Stdout)
 }
