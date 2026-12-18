@@ -1,4 +1,4 @@
-name: 'windows plain build'
+name: 'windows native build'
 description: >
   Builds limactl.exe and the Linux/amd64 guest agent with `go build`, without
   make. limactl needs the guest agent to start an instance, and
