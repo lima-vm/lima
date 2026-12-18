@@ -8,6 +8,9 @@ weight: 20
   including the SSH port. Rootless containers can no longer publish these ports; to get the old behavior back, run
   `sysctl -w net.ipv4.ip_unprivileged_port_start=0` in a `system` provisioning script.
   Instances created with an older version of Lima keep `0`.
+- The `param` values in `$LIMA_HOME/_config/default.yaml` and `$LIMA_HOME/_config/override.yaml` are now
+  visible to `{{.Param.Key}}` in templates, consistently with `$PARAM_Key` in provisioning scripts.
+  Previously, templates only saw the `param` values of the instance's own `lima.yaml`.
 
 ## v2.3.0
 - The experimental `_LIMA_WINDOWS_EXTRA_PATH` environment variable was removed. It prepended directories to
