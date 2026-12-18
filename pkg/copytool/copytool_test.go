@@ -372,3 +372,51 @@ func TestSSHOptsForInstanceMultiplexing(t *testing.T) {
 		assert.Equal(t, len(mux), 3, "other platforms multiplex: %v", opts)
 	}
 }
+
+// TestParseCopyPathsLocalColon verifies that local paths containing colons
+// preceded by a slash (e.g. "./foo:bar", "dir/sub:file", "/tmp/a:b") are
+// parsed as local paths rather than invalid remote instances.
+func TestParseCopyPathsLocalColon(t *testing.T) {
+	t.Setenv("LIMA_HOME", t.TempDir())
+	ctx := t.Context()
+
+	localCases := []struct {
+		input string
+		want  string
+	}{
+		{"./foo:bar", "./foo:bar"},
+		{"dir/sub:file", "dir/sub:file"},
+		{"../parent:child", "../parent:child"},
+		{"/tmp/test:colons", "/tmp/test:colons"},
+	}
+	if runtime.GOOS == "windows" {
+		localCases = append(localCases,
+			struct{ input, want string }{`.\foo:bar`, "./foo:bar"},
+			struct{ input, want string }{`dir\sub:file`, "dir/sub:file"},
+			struct{ input, want string }{`foo\bar:baz`, "foo/bar:baz"},
+			struct{ input, want string }{`C:\dir\a:b`, `C:\dir\a:b`},
+		)
+	}
+
+	for _, tc := range localCases {
+		cps, err := parseCopyPaths(ctx, []string{tc.input})
+		assert.NilError(t, err, "path %q should be parsed as local", tc.input)
+		assert.Equal(t, len(cps), 1)
+		assert.Equal(t, cps[0].IsRemote, false, "path %q must not be marked remote", tc.input)
+		assert.Equal(t, cps[0].Path, tc.want, "path %q mismatch", tc.input)
+	}
+
+	// Paths without a slash before the colon must still be treated as remote instances.
+	remoteCases := []string{"nonexistent-instance:path", "C:foo"}
+	for _, p := range remoteCases {
+		_, err := parseCopyPaths(ctx, []string{p})
+		assert.ErrorContains(t, err, "does not exist")
+	}
+
+	// On POSIX systems, backslash is a filename character rather than a separator,
+	// so it must not prevent instance parsing.
+	if runtime.GOOS != "windows" {
+		_, err := parseCopyPaths(ctx, []string{`foo\bar:baz`})
+		assert.ErrorContains(t, err, "identifier")
+	}
+}
