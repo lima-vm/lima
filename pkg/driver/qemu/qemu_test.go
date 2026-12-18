@@ -293,6 +293,22 @@ func TestValidateConfigVNCDisplay(t *testing.T) {
 	}
 }
 
+func TestValidateConfigAudioDevice(t *testing.T) {
+	device := func(s string) *limatype.LimaYAML {
+		return &limatype.LimaYAML{Audio: limatype.Audio{Device: &s}}
+	}
+	// A comma injects extra properties into the QEMU -audiodev argument, e.g. the wav
+	// backend's path, which makes QEMU write to a host file of the template's choosing.
+	for _, bad := range []string{"wav,path=/tmp/pwned.wav", "pa,server=tcp:198.51.100.1:4713", "none,id=snd1"} {
+		err := validateConfig(device(bad))
+		assert.ErrorContains(t, err, "field `audio.device`")
+	}
+	// Plain driver names stay valid.
+	for _, ok := range []string{"", "none", "default", "coreaudio", "pa", "alsa", "oss", "wav"} {
+		assert.NilError(t, validateConfig(device(ok)))
+	}
+}
+
 func TestValidate9pMountOptions(t *testing.T) {
 	tests := []struct {
 		name    string
