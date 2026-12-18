@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1019,4 +1020,197 @@ func TestDrainWaitsForPayload(t *testing.T) {
 	assert.Equal(t, int32(r.TransferFlags), int32(-errnoESHUTDOWN))
 	readToEOF(t, c)
 	assert.NilError(t, sessionEnd(t, done))
+}
+
+type testProvider struct {
+	mu  sync.Mutex
+	log []string
+	dev Device
+}
+
+func (p *testProvider) record(s string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.log = append(p.log, s)
+}
+
+func (p *testProvider) events() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.log)
+}
+
+func (*testProvider) Devices() ([]DeviceInfo, error) { return nil, nil }
+
+func (p *testProvider) Open(string) (Device, error) {
+	p.record("open")
+	dev := p.dev
+	if dev == nil {
+		dev = fakeDev{}
+	}
+	return &loggedDev{Device: dev, p: p}, nil
+}
+
+func (p *testProvider) Unplugged(busid string) { p.record("unplugged " + busid) }
+
+type loggedDev struct {
+	Device
+	p *testProvider
+}
+
+func (d *loggedDev) Close() error {
+	d.p.record("close")
+	return nil
+}
+
+func importBusid(t *testing.T, s *Server, busid string) (c net.Conn, status uint32, done <-chan error) {
+	t.Helper()
+	c, srv := net.Pipe()
+	t.Cleanup(func() { _ = c.Close() })
+	assert.NilError(t, c.SetDeadline(time.Now().Add(30*time.Second)))
+	ch := make(chan error, 1)
+	go func() {
+		ch <- s.Serve(t.Context(), srv)
+		_ = srv.Close()
+	}()
+	assert.NilError(t, writeOpHeader(c, opReqImport, 0))
+	var b [32]byte
+	copy(b[:], busid)
+	_, err := c.Write(b[:])
+	assert.NilError(t, err)
+	h, err := readOpHeader(c)
+	assert.NilError(t, err)
+	if h.Status == 0 {
+		var desc usbDeviceDesc
+		assert.NilError(t, binary.Read(c, binary.BigEndian, &desc))
+	}
+	return c, h.Status, ch
+}
+
+func TestReimportSupersedesStaleSession(t *testing.T) {
+	dev := ctxDev{started: make(chan []byte, 8)}
+	p := &testProvider{dev: dev}
+	s := NewServer(p)
+
+	// The old guest never closes c1, and a URB is in flight.
+	c1, status, done1 := importBusid(t, s, "1-1")
+	assert.Equal(t, status, uint32(0))
+	send(t, c1, urbHeader{Command: cmdSubmit, Seqnum: 1, Direction: dirIn, Ep: 1, TransferBufferLength: 8})
+	<-dev.started
+
+	c2, status, done2 := importBusid(t, s, "1-1")
+	assert.Equal(t, status, uint32(0))
+	assert.DeepEqual(t, p.events(), []string{"open", "close", "open"})
+	assert.NilError(t, sessionEnd(t, done1), "a superseded session is no failure")
+
+	assert.NilError(t, c2.Close())
+	assert.NilError(t, sessionEnd(t, done2))
+	assert.DeepEqual(t, p.events(), []string{"open", "close", "open", "close"})
+}
+
+func TestReimportOfOtherBusidLeavesSession(t *testing.T) {
+	p := &testProvider{}
+	s := NewServer(p)
+	c1, _, done1 := importBusid(t, s, "1-1")
+	c2, _, done2 := importBusid(t, s, "1-2")
+	assert.DeepEqual(t, p.events(), []string{"open", "open"})
+	assert.NilError(t, c1.Close())
+	assert.NilError(t, c2.Close())
+	assert.NilError(t, sessionEnd(t, done1))
+	assert.NilError(t, sessionEnd(t, done2))
+}
+
+func TestReimportRefusedWhenOldSessionWedged(t *testing.T) {
+	supersedeWait = 50 * time.Millisecond
+	t.Cleanup(func() { supersedeWait = 10 * time.Second })
+	hook := logrustest.NewGlobal()
+	dev := newGateDev()
+	p := &testProvider{dev: dev}
+	s := NewServer(p)
+
+	c1, _, done1 := importBusid(t, s, "1-1")
+	send(t, c1, urbHeader{Command: cmdSubmit, Seqnum: 1, Direction: dirIn, Ep: 1, TransferBufferLength: 8})
+	<-dev.started
+
+	_, status, _ := importBusid(t, s, "1-1")
+	assert.Equal(t, status, uint32(1))
+	assert.DeepEqual(t, p.events(), []string{"open"})
+	assert.Assert(t, hook.LastEntry().Level == logrus.WarnLevel)
+
+	close(dev.release)
+	_ = sessionEnd(t, done1)
+	_, status, _ = importBusid(t, s, "1-1")
+	assert.Equal(t, status, uint32(0))
+}
+
+func setHandshakeWait(t *testing.T, d time.Duration) {
+	t.Helper()
+	old := handshakeWait
+	handshakeWait = d
+	t.Cleanup(func() { handshakeWait = old })
+}
+
+func TestSilentConnTimesOut(t *testing.T) {
+	setHandshakeWait(t, 50*time.Millisecond)
+	c, srv := net.Pipe()
+	t.Cleanup(func() { _ = c.Close() })
+	err := NewServer(&testProvider{}).Serve(t.Context(), srv)
+	assert.Assert(t, errors.Is(err, os.ErrDeadlineExceeded), "got %v", err)
+}
+
+func TestClosedConnIsNoError(t *testing.T) {
+	c, srv := net.Pipe()
+	assert.NilError(t, c.Close())
+	assert.NilError(t, NewServer(&testProvider{}).Serve(t.Context(), srv))
+}
+
+func TestIdleSessionOutlivesHandshake(t *testing.T) {
+	setHandshakeWait(t, 50*time.Millisecond)
+	c, status, done := importBusid(t, NewServer(&testProvider{}), "1-1")
+	assert.Equal(t, status, uint32(0))
+	time.Sleep(150 * time.Millisecond)
+	send(t, c, urbHeader{Command: cmdSubmit, Seqnum: 1, Direction: dirOut, Ep: 1})
+	_, err := readURBHeader(c)
+	assert.NilError(t, err)
+	assert.NilError(t, c.Close())
+	assert.NilError(t, sessionEnd(t, done))
+}
+
+func TestUnplugDropsGrantBeforeRelease(t *testing.T) {
+	for name, dev := range map[string]Device{
+		"gone poll": goneDev{gone: func() bool { return true }},
+		"enodev":    errDev{err: ErrDeviceGone},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hook := logrustest.NewGlobal()
+			p := &testProvider{dev: dev}
+			c, status, done := importBusid(t, NewServer(p), "1-1")
+			assert.Equal(t, status, uint32(0))
+			if _, isGone := dev.(goneDev); !isGone {
+				send(t, c, urbHeader{Command: cmdSubmit, Seqnum: 1, Direction: dirIn, Ep: 1, TransferBufferLength: 8})
+				r, err := readURBHeader(c)
+				assert.NilError(t, err)
+				// errDev moves part of the transfer before it fails.
+				_, err = io.ReadFull(c, make([]byte, r.TransferBufferLength))
+				assert.NilError(t, err)
+			}
+
+			_, err := readURBHeader(c)
+			assert.Assert(t, errors.Is(err, io.EOF), "guest port frees on EOF, got %v", err)
+			assert.Assert(t, errors.Is(sessionEnd(t, done), ErrDeviceGone))
+			assert.DeepEqual(t, p.events(), []string{"open", "unplugged 1-1", "close"})
+			assert.Equal(t, unplugWarnings(hook), 1)
+			assert.Assert(t, strings.Contains(hook.LastEntry().Message, "1-1"), hook.LastEntry().Message)
+		})
+	}
+}
+
+func TestGuestCloseAfterUnplugDropsGrant(t *testing.T) {
+	var unplugged atomic.Bool
+	p := &testProvider{dev: goneDev{gone: unplugged.Load}}
+	c, _, done := importBusid(t, NewServer(p), "1-1")
+	unplugged.Store(true)
+	assert.NilError(t, c.Close())
+	_ = sessionEnd(t, done)
+	assert.DeepEqual(t, p.events(), []string{"open", "unplugged 1-1", "close"})
 }
