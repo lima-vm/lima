@@ -18,9 +18,13 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
+	"github.com/lima-vm/lima/v2/pkg/identifiers"
 	"github.com/lima-vm/lima/v2/pkg/networks"
 	"github.com/lima-vm/lima/v2/pkg/yqutil"
 )
+
+// loadNetworksConfig is overridden in tests to avoid networks.LoadConfig's process-wide sync.Once cache.
+var loadNetworksConfig = networks.LoadConfig
 
 const networkExample = `  List all networks:
   $ limactl network list
@@ -86,7 +90,7 @@ func networkListAction(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	config, err := networks.LoadConfig()
+	config, err := loadNetworksConfig()
 	if err != nil {
 		return err
 	}
@@ -112,7 +116,7 @@ func networkListAction(cmd *cobra.Command, args []string) error {
 		for _, name := range networkNames {
 			nw, ok := config.Networks[name]
 			if !ok {
-				logrus.Errorf("network %#q does not exist", nw)
+				logrus.Errorf("network %#q does not exist", name)
 				continue
 			}
 			j, err := json.Marshal(struct {
@@ -132,7 +136,7 @@ func networkListAction(cmd *cobra.Command, args []string) error {
 	for _, name := range networkNames {
 		nw, ok := config.Networks[name]
 		if !ok {
-			logrus.Errorf("network %#q does not exist", nw)
+			logrus.Errorf("network %#q does not exist", name)
 			continue
 		}
 		gwStr := "-"
@@ -173,8 +177,11 @@ func newNetworkCreateCommand() *cobra.Command {
 
 func networkCreateAction(cmd *cobra.Command, args []string) error {
 	name := args[0]
+	if err := identifiers.Validate(name); err != nil {
+		return fmt.Errorf("invalid network name %#q: %w", name, err)
+	}
 	// LoadConfig ensures existence of networks.yaml
-	config, err := networks.LoadConfig()
+	config, err := loadNetworksConfig()
 	if err != nil {
 		return err
 	}
@@ -186,6 +193,9 @@ func networkCreateAction(cmd *cobra.Command, args []string) error {
 	mode, err := flags.GetString("mode")
 	if err != nil {
 		return err
+	}
+	if !slices.Contains(networks.Modes, mode) {
+		return fmt.Errorf("invalid network mode %#q (supported modes: %v)", mode, networks.Modes)
 	}
 
 	gateway, err := flags.GetString("gateway")
@@ -207,6 +217,9 @@ func networkCreateAction(cmd *cobra.Command, args []string) error {
 		}
 		if intf == "" {
 			return fmt.Errorf("network mode %#q requires specifying interface", mode)
+		}
+		if err := identifiers.Validate(intf); err != nil {
+			return fmt.Errorf("invalid interface %#q: %w", intf, err)
 		}
 		yq := fmt.Sprintf(`.networks.%q = {"mode":%q,"interface":%q}`, name, mode, intf)
 		return networkApplyYQ(ctx, yq)
@@ -288,11 +301,23 @@ func networkDeleteAction(cmd *cobra.Command, args []string) error {
 		// Because the command currently does not check whether the network being removed is in use
 	}
 
-	networks := make([]string, len(args))
-	for i, name := range args {
-		networks[i] = fmt.Sprintf("del(.networks.%q)", name)
+	config, err := loadNetworksConfig()
+	if err != nil {
+		return err
 	}
-	yq := strings.Join(networks, " | ")
+
+	var yqExprs []string
+	for _, name := range args {
+		if _, ok := config.Networks[name]; !ok {
+			logrus.Warnf("Ignoring non-existent network %#q", name)
+			continue
+		}
+		yqExprs = append(yqExprs, fmt.Sprintf("del(.networks.%q)", name))
+	}
+	if len(yqExprs) == 0 {
+		return nil
+	}
+	yq := strings.Join(yqExprs, " | ")
 	return networkApplyYQ(cmd.Context(), yq)
 }
 
