@@ -38,6 +38,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/reflectutil"
 	"github.com/lima-vm/lima/v2/pkg/sshutil"
+	"github.com/lima-vm/lima/v2/pkg/store"
 )
 
 var knownYamlProperties = []string{
@@ -107,6 +108,7 @@ type LimaVzDriver struct {
 var (
 	_ driver.Driver            = (*LimaVzDriver)(nil)
 	_ driver.VsockEventEmitter = (*LimaVzDriver)(nil)
+	_ driver.Suspender         = (*LimaVzDriver)(nil)
 )
 
 // SetVsockEventCallback implements driver.VsockEventEmitter.
@@ -576,6 +578,19 @@ func (l *LimaVzDriver) Stop(ctx context.Context) error {
 	return l.waitForStopped(gracefulStopTimeout)
 }
 
+// Suspend pauses the VM, saves its state to vz-machine-state, and terminates the VM.
+func (l *LimaVzDriver) Suspend(_ context.Context) error {
+	statePath := filepath.Join(l.Instance.Dir, filenames.VzMachineState)
+	if err := suspendVM(l.machine, statePath); err != nil {
+		return err
+	}
+	if err := l.waitForStopped(gracefulStopTimeout); err != nil {
+		return err
+	}
+	l.removePIDFile()
+	return nil
+}
+
 func (l *LimaVzDriver) waitForStopped(timeout time.Duration) error {
 	timeoutCh := time.After(timeout)
 	ticker := time.NewTicker(500 * time.Millisecond)
@@ -631,6 +646,7 @@ func (l *LimaVzDriver) Info(_ context.Context) driver.Info {
 		DynamicSSHAddress:     false,
 		SkipSocketForwarding:  false,
 		CanRunGUI:             guiFlag,
+		CanSuspend:            canSuspend(),
 		RosettaEnabled:        l.rosettaEnabled,
 		RosettaBinFmt:         l.rosettaBinFmt,
 		SupportedImageFormats: []string{string(raw.Type), string(asif.Type)},
@@ -642,7 +658,18 @@ func (l *LimaVzDriver) SSHAddress(_ context.Context) (string, error) {
 	return "127.0.0.1", nil
 }
 
-func (l *LimaVzDriver) InspectStatus(_ context.Context, _ *limatype.Instance) string {
+// InspectStatus returns StatusSuspended when no driver/hostagent PIDs are active and the vz-machine-state file exists; returning "" delegates to PID-file inspection.
+func (l *LimaVzDriver) InspectStatus(_ context.Context, inst *limatype.Instance) string {
+	if inst == nil || inst.Dir == "" || inst.HostAgentPID != 0 || inst.Status == limatype.StatusBroken {
+		return ""
+	}
+	pid, err := store.ReadPIDFile(filepath.Join(inst.Dir, filenames.PIDFile(*inst.Config.VMType)))
+	if err != nil || pid != 0 {
+		return ""
+	}
+	if osutil.FileExists(filepath.Join(inst.Dir, filenames.VzMachineState)) {
+		return string(limatype.StatusSuspended)
+	}
 	return ""
 }
 

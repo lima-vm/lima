@@ -75,6 +75,7 @@ const (
 	VzGuestOSBuildVersion   = "vz-guest-os-build-version" // macOS guests only; restore-image build, e.g. "26A428"
 	VzAux                   = "vz-aux"                    // macOS guests only
 	VzEfi                   = "vz-efi"                    // efi variable store
+	VzMachineState          = "vz-machine-state"          // saved VZ VM state for suspend/resume
 	QemuEfiCodeFD           = "qemu-efi-code.fd"          // efi code; not always created
 	AnsibleInventoryYAML    = "ansible-inventory.yaml"
 
