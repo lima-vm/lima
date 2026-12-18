@@ -51,6 +51,7 @@ func main() {
 			}
 		}
 	}
+	cobra.EnableTraverseRunHooks = true
 	err := newApp().Execute()
 	server.Disconnect()
 	osutil.HandleExitError(err)
