@@ -385,6 +385,7 @@ func TestExecuteTemplateWindowsISO(t *testing.T) {
 			},
 			expectedAutounattendStrings: []string{
 				`<Path>E:\viostor\2k25\amd64</Path>`,
+				`<Path>E:\viogpudo\2k25\amd64</Path>`,
 				`<Username>windows-user</Username>`,
 				`<Value>dummy-password</Value>`,
 				`<Type>EFI</Type>`,
@@ -484,6 +485,7 @@ func TestExecuteTemplateWindowsISO(t *testing.T) {
 			},
 			expectedAutounattendStrings: []string{
 				`<Path>E:\viostor\w11\arm64</Path>`,
+				`<Path>E:\viogpudo\w11\arm64</Path>`,
 				`<Username>windows-user</Username>`,
 				`<Value>dummy-password</Value>`,
 				`<Type>EFI</Type>`,
@@ -509,6 +511,9 @@ func TestExecuteTemplateWindowsISO(t *testing.T) {
 					for _, expected := range tt.expectedAutounattendStrings {
 						assert.Assert(t, strings.Contains(s, expected), fmt.Sprintf("expected: %s", expected))
 					}
+					windowsPE, _, ok := strings.Cut(s, `<settings pass="offlineServicing">`)
+					assert.Assert(t, ok, "missing offlineServicing pass")
+					assert.Assert(t, !strings.Contains(windowsPE, "viogpudo"), "viogpudo must not be loaded in WinPE")
 				case "first_logon.ps1":
 					for _, expected := range tt.expectedFirstLogonStrings {
 						assert.Assert(t, strings.Contains(s, expected), fmt.Sprintf("expected: %s", expected))
