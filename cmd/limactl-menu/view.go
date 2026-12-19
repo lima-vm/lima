@@ -35,22 +35,3 @@ type view interface {
 	footer() string
 	help() string
 }
-
-// placeholderView only shows a message, for the views that are not implemented yet.
-type placeholderView struct {
-	name    string
-	message string
-}
-
-func (v *placeholderView) title() string                                    { return v.name }
-func (*placeholderView) load(context.Context) (func(), error)               { return nil, nil }
-func (*placeholderView) header() string                                     { return "" }
-func (*placeholderView) rows() []string                                     { return nil }
-func (*placeholderView) rowKey(int) string                                  { return "" }
-func (v *placeholderView) emptyText() string                                { return v.message }
-func (*placeholderView) selectRow(int)                                      {}
-func (*placeholderView) fileActions() []action                              { return nil }
-func (*placeholderView) actions(int) []action                               { return nil }
-func (*placeholderView) handleKey(e *tcell.EventKey, _ int) *tcell.EventKey { return e }
-func (*placeholderView) footer() string                                     { return "" }
-func (*placeholderView) help() string                                       { return "" }

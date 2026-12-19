@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
@@ -594,6 +595,79 @@ func (s *State) runSuspended(key string, fn func() error) {
 		s.showTextView(" ERROR ", "Unable to suspend the menu")
 		return
 	}
+}
+
+// runCaptured runs `limactl SUB ARGS...` (e.g., `limactl disk ARGS...`) in the
+// background, while showing a message, and then selects the row with the given key.
+//
+// The output is captured rather than shown on the terminal, because limactl
+// reports some failures (e.g., a disk that cannot be unlocked or deleted) only as
+// warnings, and they would be hidden when the menu comes back. The output is shown
+// when the command fails or warns.
+func (s *State) runCaptured(key, sub string, args ...string) {
+	cmdline := tview.Escape("limactl " + sub + " " + strings.Join(args, " "))
+	m := tview.NewModal().SetText("Running `" + cmdline + "` ...\n\nPress Ctrl+C to cancel.")
+	styleModal(m)
+	s.app.SetRoot(m, false)
+	// Ctrl+C cancels the command, and F10 also quits once it has stopped.
+	ctx, cancel := context.WithCancel(s.ctx)
+	s.cancelCmd = cancel
+
+	var out []byte
+	var err error
+	s.runAsync(func() {
+		out, err = exec.CommandContext(ctx, s.limactl, append([]string{sub}, args...)...).CombinedOutput()
+	}, func() {
+		cancelled := ctx.Err() != nil
+		cancel()
+		s.cancelCmd = nil
+		if s.quitAfterCmd {
+			s.app.Stop()
+			return
+		}
+		s.backToList()
+		s.loadView(key)
+		problem := cmdProblem(out, err)
+		if cancelled {
+			problem = strings.TrimSpace("The command was cancelled.\n\n" + problem)
+		}
+		if problem != "" {
+			s.showTextView(" "+cmdline+" ", tview.Escape(problem))
+		}
+	})
+}
+
+// logTimeRegexp matches the timestamp at the start of a log line of limactl.
+var logTimeRegexp = regexp.MustCompile(`(?m)^time="[^"]*" `)
+
+// cmdProblem returns the output of a limactl command to show to the user,
+// or "" when the command succeeded without warnings.
+func cmdProblem(out []byte, err error) string {
+	// Drop the timestamps of the log lines, to make them easier to read.
+	text := strings.TrimSpace(logTimeRegexp.ReplaceAllString(string(out), ""))
+	if err != nil {
+		if text == "" {
+			return err.Error()
+		}
+		return text + "\n\n" + err.Error()
+	}
+	for _, level := range []string{"level=warning", "level=error", "level=fatal"} {
+		if strings.Contains(text, level) {
+			return text
+		}
+	}
+	return ""
+}
+
+// fmtListWarning formats the warnings of `limactl SUB ls` (e.g., `limactl disk ls`)
+// for the status line: the first line, and the number of the other lines.
+func fmtListWarning(sub, warning string) string {
+	lines := strings.Split(warning, "\n")
+	text := " [yellow]limactl " + sub + " ls: " + tview.Escape(lines[0])
+	if len(lines) > 1 {
+		text += fmt.Sprintf(" (and %d more)", len(lines)-1)
+	}
+	return text + "[-]"
 }
 
 // runLimactl runs limactl on the terminal. When stdin is nil, os.Stdin is used.
