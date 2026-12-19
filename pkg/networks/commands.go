@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/lima-vm/lima/v2/pkg/limatype/dirnames"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
+	"github.com/lima-vm/lima/v2/pkg/usrlocal"
 )
 
 const (
@@ -42,6 +44,17 @@ const (
 	// privilegedSubdir is the libexec/lima subdirectory reserved for the helpers
 	// that run with elevated privileges.
 	privilegedSubdir = "privileged"
+
+	// UsernetDaemonPrefix is the file name prefix of the usernet daemon plugins
+	// in libexec/lima, which can serve a "user-v2" network in place of `limactl usernet`.
+	UsernetDaemonPrefix = "lima-usernet-"
+)
+
+var (
+	usernetDaemonNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+	// libexecLima is a variable so that tests can replace it.
+	libexecLima = usrlocal.LibexecLima
 )
 
 // RequiredDaemons returns the privileged helpers needed by the non-usernet
@@ -86,6 +99,49 @@ func (c *Config) DaemonPath(daemon string) (string, error) {
 	default:
 		return "", fmt.Errorf("unknown daemon type %#q", daemon)
 	}
+}
+
+// UsernetDaemon returns the validated path of the external daemon serving the
+// given "user-v2" network, or "" when the network is served by `limactl usernet`.
+func (c *Config) UsernetDaemon(name string) (string, error) {
+	nw, ok := c.Networks[name]
+	if !ok {
+		return "", fmt.Errorf("network %q is not defined", name)
+	}
+	if nw.Daemon == "" {
+		return "", nil
+	}
+	if nw.Mode != ModeUserV2 {
+		return "", fmt.Errorf("network %q: field `daemon` is only supported for mode %q", name, ModeUserV2)
+	}
+	path, err := usernetDaemonPath(nw.Daemon)
+	if err != nil {
+		return "", fmt.Errorf("network %q: field `daemon`: %w", name, err)
+	}
+	if err := validateExecutablePath(path); err != nil {
+		return "", fmt.Errorf("network %q: field `daemon`: %w", name, err)
+	}
+	return path, nil
+}
+
+// usernetDaemonPath returns the path of the usernet daemon plugin
+// <PREFIX>/libexec/lima/lima-usernet-<daemon>.
+func usernetDaemonPath(daemon string) (string, error) {
+	if !usernetDaemonNameRe.MatchString(daemon) {
+		return "", fmt.Errorf("%q is not a valid plugin name; it must match %s", daemon, usernetDaemonNameRe)
+	}
+	dirs, err := libexecLima()
+	if err != nil {
+		return "", err
+	}
+	file := UsernetDaemonPrefix + daemon
+	for _, dir := range dirs {
+		p := filepath.Join(dir, file)
+		if _, err := os.Stat(p); err == nil {
+			return p, nil
+		}
+	}
+	return "", fmt.Errorf("%w: %q not found in %v", fs.ErrNotExist, file, dirs)
 }
 
 // IsDaemonInstalled checks whether the daemon is installed.

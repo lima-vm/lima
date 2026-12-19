@@ -29,6 +29,9 @@ networks:
     mode: user-v2
     gateway: 192.168.104.1
     netmask: 255.255.255.0
+    # A usernet daemon plugin, <PREFIX>/libexec/lima/lima-usernet-<daemon>, can serve
+    # a user-v2 network instead of `limactl usernet`. It must be owned by root, like socketVMNet.
+    # daemon: vpn
   shared:
     mode: shared
     gateway: 192.168.105.1
