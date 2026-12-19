@@ -34,7 +34,7 @@ func Start(ctx context.Context, name string) error {
 	}
 	// usernet files contents are stored under {LIMA_HOME}/_networks/user-v2/<pid, fdsock, endpointsock, logs>
 	usernetDir := path.Join(networksDir, name)
-	if err := os.MkdirAll(usernetDir, 0o755); err != nil {
+	if err := os.MkdirAll(usernetDir, 0o700); err != nil {
 		return err
 	}
 

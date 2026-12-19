@@ -135,7 +135,7 @@ func startDaemon(ctx context.Context, cfg *networks.Config, name, daemon string)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(networksDir, 0o755); err != nil {
+	if err := os.MkdirAll(networksDir, 0o700); err != nil {
 		return nil, err
 	}
 	user, err := cfg.User(daemon)

@@ -84,7 +84,7 @@ func (t *TemplateFileBasedManager) RegisterToStartAtLogin(ctx context.Context, i
 		return fmt.Errorf("failed to render the autostart entry for instance %#q: %w", inst.Name, err)
 	}
 	entryFilePath := t.filePath(inst.Name)
-	if err := os.MkdirAll(filepath.Dir(entryFilePath), os.ModePerm); err != nil {
+	if err := os.MkdirAll(filepath.Dir(entryFilePath), 0o700); err != nil {
 		return fmt.Errorf("failed to create the directory for the autostart entry for instance %#q: %w", inst.Name, err)
 	}
 	if err := os.WriteFile(entryFilePath, content, 0o644); err != nil {
