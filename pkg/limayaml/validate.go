@@ -479,6 +479,22 @@ func Validate(y *limatype.LimaYAML, warn bool) error {
 		}
 	}
 
+	// Sysctls are written to a sysctl.d file, one `key = value` per line
+	validSysctlName := regexp.MustCompile(`^-?[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
+	for name, value := range y.Sysctls {
+		if !validSysctlName.MatchString(name) {
+			errs = errors.Join(errs, fmt.Errorf("sysctl %#q name does not match regex %#q", name, validSysctlName.String()))
+		}
+		if value == nil {
+			continue
+		}
+		for _, r := range *value {
+			if !unicode.IsPrint(r) && r != '\t' {
+				errs = errors.Join(errs, fmt.Errorf("sysctl %#q value contains unprintable character %#q", name, r))
+			}
+		}
+	}
+
 	// passwordlessSudo: true is not supported on macOS guests yet (lock_passwd unimplemented,
 	// account creation requires a password, and the same account backs the GUI session)
 	if y.OS != nil && *y.OS == limatype.DARWIN &&

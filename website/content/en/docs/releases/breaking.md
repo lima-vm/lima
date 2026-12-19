@@ -5,9 +5,9 @@ weight: 20
 
 ## v2.4.0
 - `net.ipv4.ip_unprivileged_port_start` in the guest was changed from `0` to `23`, so only root can bind ports 1-22,
-  including the SSH port. Rootless containers can no longer publish these ports; to get the old behavior back, run
-  `sysctl -w net.ipv4.ip_unprivileged_port_start=0` in a `system` provisioning script.
-  Instances created with an older version of Lima keep `0`.
+  including the SSH port. Rootless containers can no longer publish these ports; to get the old behavior back, set
+  `net.ipv4.ip_unprivileged_port_start: 0` under `sysctls` in `lima.yaml`.
+  This also applies to existing instances, from their next start.
 
 ## v2.3.0
 - The experimental `_LIMA_WINDOWS_EXTRA_PATH` environment variable was removed. It prepended directories to

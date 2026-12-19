@@ -77,6 +77,7 @@ var knownYamlProperties = []string{
 	"Provision",
 	"Rosetta",
 	"SSH",
+	"Sysctls",
 	"TimeZone",
 	"TPM",
 	"UpgradePackages",

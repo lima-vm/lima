@@ -873,6 +873,27 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 	maps.Copy(param, o.Param)
 	y.Param = param
 
+	sysctls := make(map[string]*string)
+	if *y.OS == limatype.LINUX {
+		// The values recommended by kind:
+		// https://kind.sigs.k8s.io/docs/user/known-issues/#pod-errors-due-to-too-many-open-files
+		sysctls["fs.inotify.max_user_watches"] = new("524288")
+		sysctls["fs.inotify.max_user_instances"] = new("512")
+		// For rootless containers ("-": ignored by kernels that do not have the key)
+		sysctls["-kernel.unprivileged_userns_clone"] = new("1")
+		// Keep port 22 privileged so that non-root users cannot bind a fake sshd.
+		sysctls["net.ipv4.ip_unprivileged_port_start"] = new("23")
+		sysctls["net.ipv4.ping_group_range"] = new("0 2147483647")
+	}
+	// The builtin defaults are set even when the user specifies sysctls, so that setting
+	// one key does not drop the others, e.g. those needed by rootless containers.
+	maps.Copy(sysctls, d.Sysctls)
+	maps.Copy(sysctls, y.Sysctls)
+	maps.Copy(sysctls, o.Sysctls)
+	// null removes the key, to use the value of the distro. An empty value is kept.
+	maps.DeleteFunc(sysctls, func(_ string, v *string) bool { return v == nil })
+	y.Sysctls = sysctls
+
 	vmOpts := make(limatype.VMOpts)
 	maps.Copy(vmOpts, d.VMOpts)
 	maps.Copy(vmOpts, y.VMOpts)
@@ -972,6 +993,7 @@ func fixUpForPlainMode(y *limatype.LimaYAML) {
 	y.Containerd.System = new(false)
 	y.Containerd.User = new(false)
 	y.TimeZone = new("")
+	y.Sysctls = nil
 }
 
 // deleteNonStaticPortForwards removes all non-static port forwarding rules in case of Plain mode.

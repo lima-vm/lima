@@ -171,6 +171,7 @@ func templateArgs(ctx context.Context, bootScripts bool, instDir, name string, i
 		TimeZone:       *instConfig.TimeZone,
 		NoCloudInit:    noCloudInit,
 		Param:          instConfig.Param,
+		Sysctls:        instConfig.Sysctls,
 		LegacyBIOS:     *instConfig.Firmware.LegacyBIOS,
 		TPM:            *instConfig.TPM,
 
