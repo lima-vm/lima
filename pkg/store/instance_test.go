@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/rivo/uniseg"
 	"gotest.tools/v3/assert"
 
 	"github.com/lima-vm/lima/v2/pkg/limatype"
@@ -50,12 +52,12 @@ var tableAll = "NAME    STATUS     SSH            VMTYPE    ARCH" + space + "   
 var table60 = "NAME    STATUS     SSH            CPUS    MEMORY    DISK\n" +
 	"foo     Stopped    127.0.0.1:0    0       0B        0B\n"
 
-// for width 80, identical is hidden (type/arch)
-var table80i = "NAME    STATUS     SSH            CPUS    MEMORY    DISK    DIR\n" +
+// for width 70, identical is hidden (type/arch)
+var table70i = "NAME    STATUS     SSH            CPUS    MEMORY    DISK    DIR\n" +
 	"foo     Stopped    127.0.0.1:0    0       0B        0B      dir\n"
 
-// for width 80, different arch is still shown (not dir)
-var table80d = "NAME    STATUS     SSH            ARCH       CPUS    MEMORY    DISK\n" +
+// for width 70, different arch is still shown (not dir)
+var table70d = "NAME    STATUS     SSH            ARCH       CPUS    MEMORY    DISK\n" +
 	"foo     Stopped    127.0.0.1:0    unknown    0       0B        0B\n"
 
 // for width 100, nothing is hidden
@@ -133,24 +135,24 @@ func TestPrintInstanceTable60(t *testing.T) {
 	assert.Equal(t, table60, buf.String())
 }
 
-func TestPrintInstanceTable80SameArch(t *testing.T) {
+func TestPrintInstanceTable70SameArch(t *testing.T) {
 	var buf bytes.Buffer
 	instances := []*limatype.Instance{&instance}
-	options := PrintOptions{TerminalWidth: 80}
+	options := PrintOptions{TerminalWidth: 70}
 	err := PrintInstances(&buf, instances, "table", &options)
 	assert.NilError(t, err)
-	assert.Equal(t, table80i, buf.String())
+	assert.Equal(t, table70i, buf.String())
 }
 
-func TestPrintInstanceTable80DiffArch(t *testing.T) {
+func TestPrintInstanceTable70DiffArch(t *testing.T) {
 	var buf bytes.Buffer
 	instance1 := instance
 	instance1.Arch = limatype.NewArch("unknown")
 	instances := []*limatype.Instance{&instance1}
-	options := PrintOptions{TerminalWidth: 80}
+	options := PrintOptions{TerminalWidth: 70}
 	err := PrintInstances(&buf, instances, "table", &options)
 	assert.NilError(t, err)
-	assert.Equal(t, table80d, buf.String())
+	assert.Equal(t, table70d, buf.String())
 }
 
 func TestPrintInstanceTable100(t *testing.T) {
@@ -230,13 +232,53 @@ func TestPrintInstanceTableDynamicWidths(t *testing.T) {
 	}
 	instances := []*limatype.Instance{&inst}
 
-	// At terminal width 110, a full row with VMTYPE, ARCH, and DIR (~127 chars) would wrap.
+	// At terminal width 100, a full row with VMTYPE, ARCH, and DIR (~115 chars) would wrap.
 	// ARCH and VMTYPE must be hidden dynamically to prevent wrapping.
 	var buf bytes.Buffer
-	options := PrintOptions{TerminalWidth: 110}
+	options := PrintOptions{TerminalWidth: 100}
 	err = PrintInstances(&buf, instances, "table", &options)
 	assert.NilError(t, err)
 	output := buf.String()
 	assert.Assert(t, !strings.Contains(output, "VMTYPE"), "expected VMTYPE to be hidden")
-	assert.Assert(t, !strings.Contains(output, "ARCH"), "expected ARCH to be hidden at width 110")
+	assert.Assert(t, !strings.Contains(output, "ARCH"), "expected ARCH to be hidden at width 100")
+	assert.Assert(t, strings.Contains(output, "DIR"), "expected DIR to be shown at width 100")
+	for line := range strings.Lines(output) {
+		assert.Assert(t, len(strings.TrimSuffix(line, "\n")) <= 100, "line overflows: %q", line)
+	}
+}
+
+func TestTableHidingRules(t *testing.T) {
+	for _, rule := range tableHidingRules {
+		assert.Assert(t, slices.ContainsFunc(tableColumns, func(col tableColumn) bool { return col.header == rule.header }),
+			"unknown column %q", rule.header)
+	}
+}
+
+// tableWidth must be consistent with the actual output of the tabwriter.
+func TestTableWidth(t *testing.T) {
+	for _, dir := range []string{
+		filepath.Join("lima", "ubuntu-24.04"),
+		filepath.Join("仮想マシン", "lima", "ubuntu-24.04"),      // wide characters
+		filepath.Join("cafe\u0301", "lima", "ubuntu-24.04"), // combining character
+	} {
+		inst1 := instance
+		inst2 := instance
+		inst2.Name = "ubuntu-24.04"
+		inst2.SSHLocalPort = 60001
+		inst2.Dir = dir
+		instances := []*limatype.Instance{&inst1, &inst2}
+		for width := 1; width <= 120; width++ {
+			var buf bytes.Buffer
+			options := PrintOptions{TerminalWidth: width}
+			assert.NilError(t, PrintInstances(&buf, instances, "table", &options))
+			var rows [][]string
+			expected := 0
+			for line := range strings.Lines(buf.String()) {
+				rows = append(rows, strings.Fields(line))
+				expected = max(expected, uniseg.StringWidth(strings.TrimSuffix(line, "\n")))
+			}
+			hidden := make([]bool, len(rows[0]))
+			assert.Equal(t, expected, tableWidth(rows, hidden), "dir=%q, width=%d", dir, width)
+		}
+	}
 }

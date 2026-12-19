@@ -11,14 +11,17 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"text/tabwriter"
 	"text/template"
 	"time"
+	"unicode/utf8"
 
 	"github.com/docker/go-units"
+	"github.com/rivo/uniseg"
 	"github.com/sirupsen/logrus"
 
 	"github.com/lima-vm/lima/v2/pkg/driverutil"
@@ -337,30 +340,178 @@ func AddGlobalFields(inst *limatype.Instance) (FormatData, error) {
 	return data, nil
 }
 
+// Parameters of the tabwriter used for the "table" format.
 const (
-	tableColumnWidth = 8
-	tablePadWidth    = 4
+	tableMinWidth = 4
+	tableTabWidth = 8
+	tablePadding  = 4
 )
-
-// cellColumns returns the estimated column units (in multiples of tableColumnWidth)
-// occupied by a cell. For intermediate columns (hasNext == true), tablePadWidth spaces
-// are required before the next tab stop. For the final column on the row (hasNext == false),
-// tabwriter does not add trailing padding.
-func cellColumns(contentLen int, hasNext bool) int {
-	if hasNext {
-		contentLen += tablePadWidth
-	}
-	if contentLen <= 0 {
-		return 0
-	}
-	return (contentLen + tableColumnWidth - 1) / tableColumnWidth
-}
 
 func formatDir(dir, homeDir string) string {
 	if homeDir != "" && strings.HasPrefix(dir, homeDir) {
 		return strings.Replace(dir, homeDir, "~", 1)
 	}
 	return dir
+}
+
+// tableColumn is a column of the "table" format.
+type tableColumn struct {
+	header string
+	value  func(inst *limatype.Instance, homeDir string) string
+}
+
+// tableColumns lists the columns of the "table" format, in the order they are printed.
+var tableColumns = []tableColumn{
+	{"NAME", func(inst *limatype.Instance, _ string) string { return inst.Name }},
+	{"STATUS", func(inst *limatype.Instance, _ string) string { return string(inst.Status) }},
+	{"SSH", func(inst *limatype.Instance, _ string) string {
+		return fmt.Sprintf("%s:%d", inst.SSHAddress, inst.SSHLocalPort)
+	}},
+	{"VMTYPE", func(inst *limatype.Instance, _ string) string { return inst.VMType }},
+	{"ARCH", func(inst *limatype.Instance, _ string) string { return inst.Arch }},
+	{"CPUS", func(inst *limatype.Instance, _ string) string { return strconv.Itoa(inst.CPUs) }},
+	{"MEMORY", func(inst *limatype.Instance, _ string) string { return units.BytesSize(float64(inst.Memory)) }},
+	{"DISK", func(inst *limatype.Instance, _ string) string { return units.BytesSize(float64(inst.Disk)) }},
+	{"DIR", func(inst *limatype.Instance, homeDir string) string { return formatDir(inst.Dir, homeDir) }},
+}
+
+// tableHidingRule is a rule for hiding a column of the "table" format.
+type tableHidingRule struct {
+	header string
+	// cond reports whether the rule is applicable to the instances.
+	// nil means that the rule is always applicable.
+	cond func(instances []*limatype.Instance) bool
+}
+
+// tableHidingRules lists the rules for hiding columns of the "table" format
+// when the table does not fit in the terminal width.
+//
+// The applicable rules are applied in this order, one by one, until the table fits.
+// A column may appear in multiple rules with different conditions.
+// The columns that do not appear here are never hidden.
+var tableHidingRules = []tableHidingRule{
+	{"VMTYPE", allInstancesHaveSameVMType},
+	{"ARCH", allInstancesHaveHostArch},
+	{"DIR", nil},
+}
+
+func allInstancesHaveSameVMType(instances []*limatype.Instance) bool {
+	for _, inst := range instances {
+		if inst.VMType != instances[0].VMType {
+			return false
+		}
+	}
+	return len(instances) > 0
+}
+
+func allInstancesHaveHostArch(instances []*limatype.Instance) bool {
+	hostArch := limatype.NewArch(runtime.GOARCH)
+	for _, inst := range instances {
+		if inst.Arch != hostArch {
+			return false
+		}
+	}
+	return len(instances) > 0
+}
+
+func tableColumnIndex(header string) int {
+	i := slices.IndexFunc(tableColumns, func(col tableColumn) bool { return col.header == header })
+	if i < 0 {
+		panic(fmt.Errorf("unknown table column %q", header))
+	}
+	return i
+}
+
+// tableWidth returns the display width of the widest line that the tabwriter prints for the rows,
+// excluding the hidden columns.
+func tableWidth(rows [][]string, hidden []bool) int {
+	last := -1
+	for i := range hidden {
+		if !hidden[i] {
+			last = i
+		}
+	}
+	// The tabwriter aligns the columns by counting runes, not by the display width.
+	colWidths := make([]int, len(hidden))
+	for i := range hidden {
+		if hidden[i] || i == last {
+			continue
+		}
+		for _, row := range rows {
+			colWidths[i] = max(colWidths[i], utf8.RuneCountInString(row[i]))
+		}
+		colWidths[i] = max(colWidths[i]+tablePadding, tableMinWidth)
+	}
+	width := 0
+	for _, row := range rows {
+		lineWidth := 0
+		for i, cell := range row {
+			if hidden[i] {
+				continue
+			}
+			// The display width of a cell may differ from the number of runes,
+			// e.g. for wide (CJK) characters and combining characters.
+			lineWidth += uniseg.StringWidth(cell)
+			// The tabwriter pads every cell except the last one of each line.
+			if i != last {
+				lineWidth += colWidths[i] - utf8.RuneCountInString(cell)
+			}
+		}
+		width = max(width, lineWidth)
+	}
+	return width
+}
+
+// tableHiddenColumns returns the columns to be hidden for fitting the rows in the terminal width.
+func tableHiddenColumns(rows [][]string, instances []*limatype.Instance, options *PrintOptions) []bool {
+	hidden := make([]bool, len(tableColumns))
+	// TerminalWidth == 0 means that the terminal width is unknown (e.g. stdout is not a TTY),
+	// in which case we treat it as unlimited and never hide any column.
+	if options == nil || options.AllFields || options.TerminalWidth <= 0 {
+		return hidden
+	}
+	for _, rule := range tableHidingRules {
+		if tableWidth(rows, hidden) <= options.TerminalWidth {
+			break
+		}
+		if rule.cond == nil || rule.cond(instances) {
+			hidden[tableColumnIndex(rule.header)] = true
+		}
+	}
+	return hidden
+}
+
+func printInstanceTable(w io.Writer, instances []*limatype.Instance, options *PrintOptions) error {
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	rows := make([][]string, 0, 1+len(instances))
+	header := make([]string, len(tableColumns))
+	for i, col := range tableColumns {
+		header[i] = col.header
+	}
+	rows = append(rows, header)
+	for _, inst := range instances {
+		row := make([]string, len(tableColumns))
+		for i, col := range tableColumns {
+			row[i] = col.value(inst, homeDir)
+		}
+		rows = append(rows, row)
+	}
+
+	hidden := tableHiddenColumns(rows, instances, options)
+	tw := tabwriter.NewWriter(w, tableMinWidth, tableTabWidth, tablePadding, ' ', 0)
+	for _, row := range rows {
+		var cells []string
+		for i, cell := range row {
+			if !hidden[i] {
+				cells = append(cells, cell)
+			}
+		}
+		fmt.Fprintln(tw, strings.Join(cells, "\t"))
+	}
+	return tw.Flush()
 }
 
 type PrintOptions struct {
@@ -377,118 +528,7 @@ func PrintInstances(w io.Writer, instances []*limatype.Instance, format string, 
 	case "yaml":
 		format = "{{yaml .}}"
 	case "table":
-		homeDir, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-
-		types := map[string]int{}
-		archs := map[string]int{}
-		nameColumns := 1
-		sshColumns := 2
-		dirColumns := 2
-		for _, instance := range instances {
-			types[instance.VMType]++
-			archs[instance.Arch]++
-			if cols := cellColumns(len(instance.Name), true); cols > nameColumns {
-				nameColumns = cols
-			}
-			ssh := fmt.Sprintf("%s:%d", instance.SSHAddress, instance.SSHLocalPort)
-			if cols := cellColumns(len(ssh), true); cols > sshColumns {
-				sshColumns = cols
-			}
-			dir := formatDir(instance.Dir, homeDir)
-			if cols := cellColumns(len(dir), false); cols > dirColumns {
-				dirColumns = cols
-			}
-		}
-		all := options != nil && options.AllFields
-		width := 0
-		if options != nil {
-			width = options.TerminalWidth
-		}
-		columnWidth := tableColumnWidth
-		hideType := false
-		hideArch := false
-		hideDir := false
-
-		// width == 0 means the terminal width is unknown (e.g. stdout is not a TTY),
-		// in which case we treat it as unlimited and never hide any column.
-		columns := nameColumns // NAME
-		columns += 2           // STATUS
-		columns += sshColumns  // SSH
-		// can we still fit the remaining columns (VMTYPE, ARCH, CPUS, MEMORY, DISK, DIR)
-		if width != 0 && (columns+5+dirColumns)*columnWidth > width && !all {
-			hideType = len(types) == 1
-		}
-		if !hideType {
-			columns++ // VMTYPE
-		}
-		// only hide arch if it is the same as the host arch
-		goarch := limatype.NewArch(runtime.GOARCH)
-		// can we still fit the remaining columns (ARCH, CPUS, MEMORY, DISK, DIR)
-		if width != 0 && (columns+4+dirColumns)*columnWidth > width && !all {
-			hideArch = len(archs) == 1 && instances[0].Arch == goarch
-		}
-		if !hideArch {
-			columns++ // ARCH
-		}
-		columns++ // CPUS
-		columns++ // MEMORY
-		columns++ // DISK
-		// can we still fit the remaining columns (DIR)
-		if width != 0 && (columns+dirColumns)*columnWidth > width && !all {
-			hideDir = true
-		}
-		if !hideDir {
-			columns += dirColumns // DIR
-		}
-		_ = columns
-
-		w := tabwriter.NewWriter(w, tablePadWidth, tableColumnWidth, tablePadWidth, ' ', 0)
-		fmt.Fprint(w, "NAME\tSTATUS\tSSH")
-		if !hideType {
-			fmt.Fprint(w, "\tVMTYPE")
-		}
-		if !hideArch {
-			fmt.Fprint(w, "\tARCH")
-		}
-		fmt.Fprint(w, "\tCPUS\tMEMORY\tDISK")
-		if !hideDir {
-			fmt.Fprint(w, "\tDIR")
-		}
-		fmt.Fprintln(w)
-
-		for _, instance := range instances {
-			dir := formatDir(instance.Dir, homeDir)
-			fmt.Fprintf(w, "%s\t%s\t%s",
-				instance.Name,
-				instance.Status,
-				fmt.Sprintf("%s:%d", instance.SSHAddress, instance.SSHLocalPort),
-			)
-			if !hideType {
-				fmt.Fprintf(w, "\t%s",
-					instance.VMType,
-				)
-			}
-			if !hideArch {
-				fmt.Fprintf(w, "\t%s",
-					instance.Arch,
-				)
-			}
-			fmt.Fprintf(w, "\t%d\t%s\t%s",
-				instance.CPUs,
-				units.BytesSize(float64(instance.Memory)),
-				units.BytesSize(float64(instance.Disk)),
-			)
-			if !hideDir {
-				fmt.Fprintf(w, "\t%s",
-					dir,
-				)
-			}
-			fmt.Fprint(w, "\n")
-		}
-		return w.Flush()
+		return printInstanceTable(w, instances, options)
 	default:
 		// NOP
 	}
