@@ -388,11 +388,20 @@ type tableHidingRule struct {
 //
 // The applicable rules are applied in this order, one by one, until the table fits.
 // A column may appear in multiple rules with different conditions.
-// The columns that do not appear here are never hidden.
+// The columns that do not appear here (NAME and STATUS) are never hidden.
 var tableHidingRules = []tableHidingRule{
+	// Columns that carry no information
 	{"VMTYPE", allInstancesHaveSameVMType},
 	{"ARCH", allInstancesHaveHostArch},
+	// Columns that are rarely useful
 	{"DIR", nil},
+	{"SSH", nil},
+	// Other columns, from right to left
+	{"DISK", nil},
+	{"MEMORY", nil},
+	{"CPUS", nil},
+	{"ARCH", nil},
+	{"VMTYPE", nil},
 }
 
 func allInstancesHaveSameVMType(instances []*limatype.Instance) bool {
