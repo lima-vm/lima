@@ -39,8 +39,10 @@ if [ -n "${SELFTEST}" ]; then
 	check "hash is decoded" '/a\043b' "/a#b"
 	check "a string without escapes is unchanged" "/mnt/nospace" "/mnt/nospace"
 	check "mixed escapes are decoded" '/a\040b\134c' '/a b\c'
+	check "a decoded backslash doesn't start an escape" '/a\134043b' '/a\043b'
 	echo >&2 "=== All tests passed ==="
 	exit 0
 fi
 
-sed -e 's/\\040/ /g; s/\\011/\t/g; s/\\012/\n/g; s/\\134/\\/g; s/\\043/#/g'
+# Decode "\134" last, so that a backslash it produces doesn't start another escape.
+sed -e 's/\\040/ /g; s/\\011/\t/g; s/\\012/\n/g; s/\\043/#/g; s/\\134/\\/g'
