@@ -47,7 +47,7 @@ require (
 	github.com/mdlayher/netlink v1.11.2 // gomodjail:unconfined
 	github.com/mdlayher/vsock v1.4.0 // gomodjail:unconfined
 	github.com/miekg/dns v1.1.74 // gomodjail:unconfined
-	github.com/mikefarah/yq/v4 v4.54.3 // gomodjail:unconfined
+	github.com/mikefarah/yq/v4 v4.55.1 // gomodjail:unconfined
 	github.com/modelcontextprotocol/go-sdk v1.9.1 // gomodjail:unconfined
 	github.com/nxadm/tail v1.4.11 // gomodjail:unconfined
 	github.com/opencontainers/go-digest v1.0.0
@@ -96,7 +96,7 @@ require (
 	github.com/dimchansky/utfbom v1.2.0 // indirect
 	// gomodjail:unconfined
 	github.com/djherbis/times v1.6.0 // indirect
-	github.com/elliotchance/orderedmap v1.8.0 // indirect
+	github.com/elliotchance/orderedmap v1.9.0 // indirect
 	// gomodjail:unconfined
 	github.com/fatih/color v1.19.0 // indirect
 	// gomodjail:unconfined
@@ -118,7 +118,7 @@ require (
 	github.com/kr/fs v0.1.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.3.0 // indirect
 	// gomodjail:unconfined
-	github.com/magiconair/properties v1.18.12 // indirect
+	github.com/magiconair/properties v1.19.0 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-runewidth v0.0.31 // indirect
 	// gomodjail:unconfined
@@ -140,10 +140,10 @@ require (
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	// gomodjail:unconfined
 	github.com/yuin/gopher-lua v1.1.2 // indirect
-	github.com/zclconf/go-cty v1.19.0 // indirect
+	github.com/zclconf/go-cty v1.20.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	// gomodjail:unconfined
-	go.yaml.in/yaml/v4 v4.0.0-rc.7 // indirect
+	go.yaml.in/yaml/v4 v4.0.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
 	gopkg.in/tomb.v1 v1.0.0-20141024135613-dd632973f1e7 // indirect
 	// gomodjail:unconfined
