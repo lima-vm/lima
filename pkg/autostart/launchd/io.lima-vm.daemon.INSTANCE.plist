@@ -39,7 +39,5 @@
 	<string>{{ .WorkDir | xml }}</string>
 	<key>ExitTimeOut</key>
 	<integer>60</integer>
-	<key>ProcessType</key>
-	<string>Background</string>
 </dict>
 </plist>
