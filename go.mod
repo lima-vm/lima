@@ -55,6 +55,7 @@ require (
 	github.com/pbnjay/memory v0.0.0-20210728143218-7b4eea64cf58 // gomodjail:unconfined
 	github.com/pkg/sftp v1.13.13 // gomodjail:unconfined
 	github.com/rivo/tview v0.42.0 // gomodjail:unconfined
+	github.com/rivo/uniseg v0.4.7
 	github.com/rjeczalik/notify v0.9.3 // gomodjail:unconfined
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // gomodjail:unconfined
 	github.com/sethvargo/go-password v0.4.0
@@ -129,7 +130,6 @@ require (
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/pierrec/lz4/v4 v4.1.26 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
-	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/russross/blackfriday/v2 v2.1.0 // indirect
 	// gomodjail:unconfined
 	github.com/sabhiram/go-gitignore v0.0.0-20210923224102-525f6e181f06 // indirect
