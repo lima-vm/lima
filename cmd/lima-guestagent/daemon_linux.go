@@ -165,5 +165,20 @@ func daemonAction(cmd *cobra.Command, _ []string) error {
 		logrus.Infof("serving the guest agent on %#q", socket)
 	}
 	defer logrus.Debug("exiting lima-guestagent daemon")
-	return server.StartServer(ctx, l, &server.GuestServer{Agent: agent, TunnelS: portfwdserver.NewTunnelServer()})
+	guestServer := &server.GuestServer{Agent: agent, TunnelS: portfwdserver.NewTunnelServer()}
+	if virtioPort == "" {
+		return server.StartServer(ctx, l, guestServer)
+	}
+	// A blocked read of the serial port cannot be interrupted, so the gRPC server would never stop,
+	// and systemd would delay the shutdown of the guest for 90 seconds. Do not wait for the server.
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- server.StartServer(ctx, l, guestServer)
+	}()
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		return nil
+	}
 }
