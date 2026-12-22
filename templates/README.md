@@ -41,7 +41,8 @@ lima
 - [`alpine-3.21`](./alpine-3.21.yaml): Alpine Linux 3.21
 - [`alpine-3.22`](./alpine-3.22.yaml): Alpine Linux 3.22
 - [`alpine-3.23`](./alpine-3.23.yaml): Alpine Linux 3.23
-- [`alpine-3.24`](./alpine-3.24.yaml), `alpine`: ☆Alpine Linux 3.24
+- [`alpine-3.24`](./alpine-3.24.yaml): Alpine Linux 3.24
+- [`alpine-3.25`](./alpine-3.25.yaml), `alpine`: ☆Alpine Linux 3.25
 - [`alpine-iso`](./alpine-iso.yaml): ☆Alpine Linux (ISO9660 image). Compatible with the `alpine` template used in Lima prior to v1.0.
 - [`amazonlinux-2027`](./amazonlinux-2027.yaml): Amazon Linux 2027
 - [`archlinux`](./archlinux.yaml): ☆Arch Linux
