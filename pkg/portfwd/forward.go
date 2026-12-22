@@ -165,7 +165,7 @@ func hostAddress(rule limatype.PortForward, guest *api.IPPort) string {
 	host := &api.IPPort{Ip: rule.HostIP.String()}
 	if guest.Port == 0 {
 		// guest is a socket
-		host.Port = int32(rule.HostPort)
+		host.Port = int32(rule.HostPortRange[0])
 	} else {
 		host.Port = guest.Port + int32(rule.HostPortRange[0]-rule.GuestPortRange[0])
 	}
