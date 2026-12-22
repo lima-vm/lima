@@ -22,6 +22,7 @@ import (
 	"github.com/lima-vm/go-qcow2reader"
 	"github.com/lima-vm/go-qcow2reader/image/vhdx"
 	"github.com/mattn/go-isatty"
+	"github.com/nxadm/tail"
 	"github.com/sirupsen/logrus"
 
 	"github.com/lima-vm/lima/v2/pkg/autostart"
@@ -38,6 +39,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/registry"
 	"github.com/lima-vm/lima/v2/pkg/store"
+	"github.com/lima-vm/lima/v2/pkg/strutil"
 	"github.com/lima-vm/lima/v2/pkg/usrlocal"
 )
 
@@ -397,6 +399,16 @@ func watchHostAgentEvents(ctx context.Context, inst *limatype.Instance, haStdout
 	// when the same event is observed more than once.
 	var lastProgressKey string
 
+	if showSerial(ctx) {
+		stopSerial, serialErr := startSerialTailers(ctx, serialLogPaths(inst.Dir), func(line string) {
+			logrus.Infof("[serial] %s", line)
+		})
+		if serialErr != nil {
+			return serialErr
+		}
+		defer stopSerial()
+	}
+
 	onEvent := func(ev hostagentevents.Event) bool {
 		if p := ev.Status.RequirementProgress; p != nil {
 			renderRequirementProgress(p, progressLine, &lastProgressKey)
@@ -594,6 +606,86 @@ func WithLaunchingShell(ctx context.Context) context.Context {
 func isLaunchingShell(ctx context.Context) bool {
 	v, _ := ctx.Value(launchingShellKey{}).(bool)
 	return v
+}
+
+type showSerialKey = struct{}
+
+// WithShowSerial marks the context to tail the VM serial log during startup.
+func WithShowSerial(ctx context.Context) context.Context {
+	return context.WithValue(ctx, showSerialKey{}, true)
+}
+
+func showSerial(ctx context.Context) bool {
+	v, _ := ctx.Value(showSerialKey{}).(bool)
+	return v
+}
+
+func serialLogPaths(instDir string) []string {
+	return []string{
+		filepath.Join(instDir, filenames.SerialLog),
+		filepath.Join(instDir, filenames.SerialPCILog),
+		filepath.Join(instDir, filenames.SerialVirtioLog),
+	}
+}
+
+func startSerialTailers(ctx context.Context, paths []string, logLine func(string)) (func(), error) {
+	stops := make([]func(), 0, len(paths))
+	stopAll := func() {
+		for _, stop := range stops {
+			stop()
+		}
+	}
+	for _, p := range paths {
+		stop, err := startSerialTailer(ctx, p, logLine)
+		if err != nil {
+			stopAll()
+			return nil, err
+		}
+		stops = append(stops, stop)
+	}
+	return stopAll, nil
+}
+
+func startSerialTailer(ctx context.Context, path string, logLine func(string)) (func(), error) {
+	t, err := tail.TailFile(path, tail.Config{
+		Follow:        true,
+		CompleteLines: true,
+		ReOpen:        true,
+		MustExist:     false,
+		Logger:        tail.DiscardingLogger,
+	})
+	if err != nil {
+		return nil, err
+	}
+	tailCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-tailCtx.Done():
+				return
+			case line, ok := <-t.Lines:
+				if !ok || line == nil {
+					return
+				}
+				if line.Err != nil {
+					logrus.WithError(line.Err).Debugf("error tailing serial log %#q", path)
+					continue
+				}
+				clean := strutil.RemoveControlChars(line.Text)
+				if clean != "" {
+					logLine(clean)
+				}
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		_ = t.Stop()
+		// Do NOT call t.Cleanup(), it prevents the process from ever tailing the file again.
+		<-done
+	}, nil
 }
 
 // watchHostAgentTimeout returns the value of the timeout to use for
