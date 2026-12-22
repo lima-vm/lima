@@ -17,10 +17,16 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/driver"
 	pb "github.com/lima-vm/lima/v2/pkg/driver/external"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"github.com/lima-vm/lima/v2/pkg/limayaml"
 )
 
 func (d *DriverClient) Validate(ctx context.Context) error {
 	d.logger.Debug("Validating driver for the given config")
+
+	// A driver that predates `networkOpts.enabled` ignores it, and connects the VM to the network.
+	if d.networkDisabled && !d.Info(ctx).Features.NoNetwork {
+		return errors.New("field `networkOpts.enabled` must not be false: the external driver does not support booting a VM without networking (is the driver older than Lima?)")
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -304,6 +310,7 @@ func (d *DriverClient) Info(ctx context.Context) driver.Info {
 func (d *DriverClient) Configure(ctx context.Context, inst *limatype.Instance) (*driver.ConfiguredDriver, error) {
 	d.logger.Debugf("Setting config for instance %s with SSH local port %d", inst.Name, inst.SSHLocalPort)
 
+	d.networkDisabled = !limayaml.NetworkEnabled(inst.Config)
 	instJSON, err := inst.MarshalJSON()
 	if err != nil {
 		d.logger.WithError(err).Error("Failed to marshal instance config")

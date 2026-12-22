@@ -18,6 +18,9 @@ type DriverClient struct {
 	Conn      *grpc.ClientConn
 	DriverSvc pb.DriverClient
 	logger    *logrus.Logger
+
+	// networkDisabled is whether the instance passed to Configure has networking disabled.
+	networkDisabled bool
 }
 
 func NewDriverClient(socketPath string, logger *logrus.Logger) (*DriverClient, error) {

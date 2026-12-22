@@ -15,6 +15,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/acceptloop"
 )
 
+// startVsockForwarder is like serveVsockForwarder, but fails if nothing is listening on vsockPort yet.
 func (m *virtualMachineWrapper) startVsockForwarder(ctx context.Context, vsockPort uint32, hostAddress string) error {
 	// Test if the vsock port is open
 	conn, err := m.dialVsock(ctx, vsockPort)
@@ -22,8 +23,12 @@ func (m *virtualMachineWrapper) startVsockForwarder(ctx context.Context, vsockPo
 		return err
 	}
 	conn.Close()
-	// Start listening on localhost:hostPort and forward to vsock:vsockPort
-	_, _, err = net.SplitHostPort(hostAddress)
+	return m.serveVsockForwarder(ctx, vsockPort, hostAddress)
+}
+
+// serveVsockForwarder starts listening on hostAddress and forwards to vsock:vsockPort.
+func (m *virtualMachineWrapper) serveVsockForwarder(ctx context.Context, vsockPort uint32, hostAddress string) error {
+	_, _, err := net.SplitHostPort(hostAddress)
 	if err != nil {
 		return err
 	}
@@ -56,6 +61,11 @@ func newVsockProxy(dial func() (net.Conn, error)) *tcpproxy.DialProxy {
 				return nil, err
 			}
 			return closeWriteConn{conn}, nil
+		},
+		OnDialError: func(src net.Conn, err error) {
+			// Expected while the guest is booting without a network device.
+			logrus.WithError(err).Debug("Failed to dial the vsock port")
+			_ = src.Close()
 		},
 	}
 }

@@ -96,6 +96,10 @@ func (l *LimaQemuDriver) Validate(ctx context.Context) error {
 	if !limayaml.HostLoopbackEnabled(l.Instance.Config) {
 		return fmt.Errorf("field `networkOpts.hostLoopback: false` is not supported for vmType: %s", limatype.QEMU)
 	}
+	if !limayaml.NetworkEnabled(l.Instance.Config) {
+		// The shell would not be available, as SSH over vsock is not implemented yet.
+		return fmt.Errorf("field `networkOpts.enabled: false` is not supported for vmType: %s", limatype.QEMU)
+	}
 	if err := validateArch(ctx, l.Instance.Config); err != nil {
 		return err
 	}

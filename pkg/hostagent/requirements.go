@@ -21,6 +21,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/driver"
 	"github.com/lima-vm/lima/v2/pkg/hostagent/events"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"github.com/lima-vm/lima/v2/pkg/limayaml"
 	"github.com/lima-vm/lima/v2/pkg/sshutil"
 )
 
@@ -312,6 +313,12 @@ type requirement struct {
 
 func (a *HostAgent) essentialRequirements() []requirement {
 	req := make([]requirement, 0)
+	var noNetworkHint string
+	if !limayaml.NetworkEnabled(a.instConfig) {
+		noNetworkHint = `As networking is disabled, SSH needs systemd v256 or later in the guest to listen on vsock.
+To boot a guest without SSH, set the YAML field "ssh.overVsock" to false.
+`
+	}
 	req = append(req,
 		requirement{
 			description: "SSH connection",
@@ -321,7 +328,7 @@ true
 			debugHint: `Failed to SSH into the guest.
 Make sure that the YAML field "ssh.localPort" is not used by other processes on the host.
 If any private key under ~/.ssh is protected with a passphrase, you need to have ssh-agent to be running.
-`,
+` + noNetworkHint,
 			noMaster: true,
 		})
 	startControlMasterReq := requirement{

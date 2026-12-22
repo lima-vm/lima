@@ -49,6 +49,12 @@ until ntp_synchronized=$(timedatectl show --property=NTPSynchronized --value) &&
 
 		# Restart systemd-timesyncd
 		systemctl start systemd-timesyncd
+
+		# The gateway is empty when networking is disabled. No NTP server is reachable then.
+		if [ -z "${LIMA_CIDATA_SLIRP_GATEWAY}" ]; then
+			echo_with_time_usec "Networking is disabled. Skipping NTP synchronization."
+			exit 0
+		fi
 	else
 		echo_with_time_usec "Waiting for NTP synchronization..."
 	fi

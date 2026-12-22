@@ -315,6 +315,24 @@ func TestYQExpressions(t *testing.T) {
 			expected:    []string{`.blockDevices += ["/dev/disk4","/dev/rdisk5"] | .blockDevices |= unique`},
 		},
 		{
+			name:        "network-none",
+			args:        []string{"--network-none"},
+			newInstance: false,
+			expected:    []string{`.networkOpts.enabled = false`},
+		},
+		{
+			name:        "network-none=false",
+			args:        []string{"--network-none=false", "--network", "vzNAT"},
+			newInstance: false,
+			expected:    []string{`.networks += [{"vzNAT": true}] | .networks |= unique_by(.lima)`, `.networkOpts.enabled = true`},
+		},
+		{
+			name:        "mixture of network and network-none",
+			args:        []string{"--network", "vzNAT", "--network-none"},
+			newInstance: false,
+			expectError: "flag `--network-none` conflicts with `--network`",
+		},
+		{
 			name:        "invalid network",
 			args:        []string{"--network", "invalid"},
 			newInstance: true,

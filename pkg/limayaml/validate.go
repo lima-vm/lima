@@ -581,6 +581,16 @@ func validateFileObject(f limatype.File, fieldName string) error {
 
 func validateNetwork(y *limatype.LimaYAML) error {
 	var errs error
+	if !NetworkEnabled(y) {
+		if len(y.Networks) > 0 {
+			errs = errors.Join(errs, errors.New("field `networks` must be empty when field `networkOpts.enabled` is false"))
+		}
+		// The other guests depend on SSH, which needs a network device there: Windows to detect the end of
+		// the installation, and macOS to shut down.
+		if y.OS != nil && *y.OS != limatype.LINUX {
+			errs = errors.Join(errs, fmt.Errorf("`networkOpts.enabled: false` is only supported for %s guests, got %#q", limatype.LINUX, *y.OS))
+		}
+	}
 	interfaceName := make(map[string]int)
 	limaNetwork := make(map[string]int)
 	for i, nw := range y.Networks {

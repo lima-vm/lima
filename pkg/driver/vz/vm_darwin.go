@@ -194,6 +194,21 @@ func startVM(ctx context.Context, inst *limatype.Instance, sshLocalPort int, onV
 									Reason: "ssh.overVsock is false",
 								})
 							}
+						} else if usernetClient == nil {
+							// There is no network to detect the SSH server with, nor to fall back to.
+							// Connections are closed at once until the SSH server is listening on the vsock port.
+							hostAddress := net.JoinHostPort(inst.SSHAddress, strconv.Itoa(sshLocalPort))
+							if err := wrapper.serveVsockForwarder(ctx, 22, hostAddress); err != nil {
+								signals.fail(fmt.Errorf("failed to start the vsock forwarder for SSH: %w", err))
+								return
+							}
+							if onVsockEvent != nil {
+								onVsockEvent(&events.VsockEvent{
+									Type:      events.VsockEventStarted,
+									HostAddr:  hostAddress,
+									VsockPort: 22,
+								})
+							}
 						} else if err := usernetClient.WaitOpeningSSHPort(ctx, inst); err == nil {
 							hostAddress := net.JoinHostPort(inst.SSHAddress, strconv.Itoa(usernetSSHLocalPort))
 							if err := wrapper.startVsockForwarder(ctx, 22, hostAddress); err == nil {
@@ -226,6 +241,9 @@ func startVM(ctx context.Context, inst *limatype.Instance, sshLocalPort int, onV
 								})
 							}
 						}
+						if usernetClient == nil {
+							return
+						}
 						err := usernetClient.ConfigureDriver(ctx, inst, usernetSSHLocalPort)
 						if err != nil {
 							signals.fail(err)
@@ -236,7 +254,9 @@ func startVM(ctx context.Context, inst *limatype.Instance, sshLocalPort int, onV
 					wrapper.mu.Lock()
 					wrapper.stopped = true
 					wrapper.mu.Unlock()
-					_ = usernetClient.UnExposeSSH(inst.SSHLocalPort)
+					if usernetClient != nil {
+						_ = usernetClient.UnExposeSSH(inst.SSHLocalPort)
+					}
 					if stopUsernet != nil {
 						stopUsernet()
 					}
@@ -269,7 +289,11 @@ func gvisorNetstackOpts(inst *limatype.Instance, endpointSock, fdSock string) *u
 	}
 }
 
+// startUsernet returns a nil client when networking is disabled.
 func startUsernet(ctx context.Context, inst *limatype.Instance) (*usernet.Client, context.CancelFunc, error) {
+	if !limayaml.NetworkEnabled(inst.Config) {
+		return nil, nil, nil
+	}
 	if firstUsernetIndex := limayaml.FirstUsernetIndex(inst.Config); firstUsernetIndex != -1 {
 		nwName := inst.Config.Networks[firstUsernetIndex].Lima
 		return usernet.NewClientByName(nwName), nil, nil
@@ -497,6 +521,9 @@ func newVirtioNetworkDeviceConfiguration(attachment vz.NetworkDeviceAttachment, 
 }
 
 func attachNetwork(ctx context.Context, inst *limatype.Instance, vmConfig *vz.VirtualMachineConfiguration, retainedFDs *retainedFileDescriptors) error {
+	if !limayaml.NetworkEnabled(inst.Config) {
+		return nil
+	}
 	var configurations []*vz.VirtioNetworkDeviceConfiguration
 
 	// Configure default usernetwork with limayaml.MACAddress(inst.Dir) for eth0 interface

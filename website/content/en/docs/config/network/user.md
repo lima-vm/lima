@@ -34,6 +34,42 @@ A proxy on the host's loopback (for example `http_proxy=http://127.0.0.1:3128`),
 
 `networkOpts.hostLoopback: false` is only supported with `vmType: vz`, and not with a [`user-v2`]({{< ref "/docs/config/network/user-v2" >}}) network.
 
+## Disabling networking
+
+| ⚡ Requirement | Lima >= 2.4, Linux guest, `vmType: vz` or `vmType: krunkit` |
+|---------------|-------------------------------------------------------------|
+
+To boot a VM without any network device, use the `--network-none` flag:
+
+{{< tabpane text=true >}}
+{{% tab header="CLI" %}}
+```bash
+limactl start --network-none
+```
+{{% /tab %}}
+{{% tab header="YAML" %}}
+```yaml
+networkOpts:
+  enabled: false
+```
+{{% /tab %}}
+{{< /tabpane >}}
+
+The guest can then reach neither the host, the Internet, nor other guests.
+
+`limactl shell` keeps working when [SSH over AF_VSOCK]({{< ref "/docs/config/port#ssh-over-af_vsock" >}}) is available, i.e., with systemd v256 or later in the guest (e.g. Ubuntu 24.10+).
+Port forwarding from the host to the guest keeps working too, as it does not need a network device either.
+
+SSH is not available when `ssh.overVsock` is `false`.
+The VM still boots, but everything that depends on SSH is skipped: `limactl shell`, `limactl copy`, readiness probes, `copyToHost`, reverse-sshfs mounts, and static port forwards.
+For a guest with an older systemd, set `ssh.overVsock: false`; otherwise `limactl start` waits for SSH until it times out.
+
+Caveats:
+- `networks` must be empty.
+- With `vmType: krunkit`, the guest still has a network device (`eth0`), but it is connected to nothing. Without any network device, libkrun would let the guest access the network of the host via [TSI](https://github.com/libkrun/libkrun#virtio-vsock--tsi).
+- Packages cannot be installed on boot, so templates that install packages do not work. `containerd.user` defaults to `false` for this reason.
+- The proxy settings of the host are not propagated to the guest.
+
 ## DNS (192.168.5.3)
 
 If `hostResolver.enabled` in `lima.yaml` is true, then the hostagent is going to run a DNS server over tcp and udp - each on a separate randomly selected free port. This server does a local lookup using the native host resolver, so it will deal correctly with VPN configurations and split-DNS setups, as well as mDNS, local `/etc/hosts` etc. For this the hostagent has to be compiled with `CGO_ENABLED=1` as default Go resolver is [broken](https://github.com/golang/go/issues/12524).

@@ -401,6 +401,14 @@ func TestValidateRejectsHostLoopbackFalse(t *testing.T) {
 	assert.ErrorContains(t, l.Validate(t.Context()), "field `networkOpts.hostLoopback: false` is not supported for vmType: qemu")
 }
 
+func TestValidateRejectsNetworkDisabled(t *testing.T) {
+	cfg := &limatype.LimaYAML{NetworkOpts: limatype.NetworkOpts{Enabled: new(false)}}
+	// validateConfig also runs on deletion, which must keep working.
+	assert.NilError(t, validateConfig(cfg))
+	l := &LimaQemuDriver{Instance: &limatype.Instance{Config: cfg}}
+	assert.ErrorContains(t, l.Validate(t.Context()), "field `networkOpts.enabled: false` is not supported for vmType: qemu")
+}
+
 func TestCoordinateQEMUWaitNoRaceOrPanic(t *testing.T) {
 	t.Run("usernet errors first and waits for qemu exit", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())

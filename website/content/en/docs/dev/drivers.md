@@ -109,7 +109,8 @@ then the hostagent (`pkg/hostagent`) boots the VM and runs steps 5-7:
 1. **`Configure`** - sets the instance configuration on the driver. It must run
    before any method that depends on the config.
 2. **`Validate`** - rejects a config the driver cannot support. Returning an
-   error aborts the start.
+   error aborts the start. Lima itself rejects `networkOpts.enabled: false`
+   unless `Info` reports `Features.noNetwork`.
 3. **`Create`** - first-time provisioning (e.g. writing a driver identifier
    file). It **must** be a no-op (succeed) when the instance already exists, and
    it must **not** create the disks.
