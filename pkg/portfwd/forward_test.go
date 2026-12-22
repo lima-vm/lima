@@ -89,15 +89,15 @@ func TestIsPortStaticallyForwarded(t *testing.T) {
 	assert.Equal(t, rules[0].GuestPortRange, [2]int{0, 0})
 
 	fw := &Forwarder{rules: rules}
-	assert.Equal(t, fw.isPortStaticallyForwarded(&api.IPPort{Ip: "127.0.0.1", Port: 18080, Protocol: limatype.ProtoTCP}), false)
-	assert.Equal(t, fw.isPortStaticallyForwarded(&api.IPPort{Ip: "127.0.0.1", Port: 5353, Protocol: limatype.ProtoTCP}), false)
-	assert.Equal(t, fw.isPortStaticallyForwarded(&api.IPPort{Ip: "127.0.0.1", Port: 5353, Protocol: limatype.ProtoUDP}), true)
-	assert.Equal(t, fw.isPortStaticallyForwarded(&api.IPPort{Ip: "127.0.0.1", Port: 8080, Protocol: limatype.ProtoTCP}), false)
-	assert.Equal(t, fw.isPortStaticallyForwarded(&api.IPPort{Ip: "127.0.0.1", Port: 9090, Protocol: limatype.ProtoTCP}), true)
+	assert.Equal(t, fw.isPortStaticallyForwarded(&api.IPPort{Ip: "127.0.0.1", Port: 18080, Protocol: string(limatype.ProtoTCP)}), false)
+	assert.Equal(t, fw.isPortStaticallyForwarded(&api.IPPort{Ip: "127.0.0.1", Port: 5353, Protocol: string(limatype.ProtoTCP)}), false)
+	assert.Equal(t, fw.isPortStaticallyForwarded(&api.IPPort{Ip: "127.0.0.1", Port: 5353, Protocol: string(limatype.ProtoUDP)}), true)
+	assert.Equal(t, fw.isPortStaticallyForwarded(&api.IPPort{Ip: "127.0.0.1", Port: 8080, Protocol: string(limatype.ProtoTCP)}), false)
+	assert.Equal(t, fw.isPortStaticallyForwarded(&api.IPPort{Ip: "127.0.0.1", Port: 9090, Protocol: string(limatype.ProtoTCP)}), true)
 
 	// Even if a static guestSocket rule carries a populated GuestPortRange, it must not block dynamic ports.
 	fwWithRange := &Forwarder{rules: []limatype.PortForward{
 		{GuestSocket: "/tmp/guest.sock", HostSocket: "/tmp/host.sock", GuestPortRange: [2]int{1, 65535}, Proto: limatype.ProtoAny, Static: true},
 	}}
-	assert.Equal(t, fwWithRange.isPortStaticallyForwarded(&api.IPPort{Ip: "127.0.0.1", Port: 18080, Protocol: limatype.ProtoTCP}), false)
+	assert.Equal(t, fwWithRange.isPortStaticallyForwarded(&api.IPPort{Ip: "127.0.0.1", Port: 18080, Protocol: string(limatype.ProtoTCP)}), false)
 }
