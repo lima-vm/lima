@@ -1,17 +1,17 @@
 images:
 # Try to use release-yyyyMMdd image if available. Note that release-yyyyMMdd will be removed after several months.
 
-- location: "https://cloud.debian.org/images/cloud/bookworm/20261130-2678/debian-12-genericcloud-amd64-20261130-2678.qcow2"
+- location: "https://cloud.debian.org/images/cloud/bookworm/20261217-2695/debian-12-genericcloud-amd64-20261217-2695.qcow2"
   arch: "x86_64"
-  digest: "sha512:2fc43c1c977c4e1d81aef0789b410e3d2b663aec32bc6b9340e102669b822311608aa93aa5fb9d98b585902134fb850a09e5aeaadfaf43be271d462b938c9397"
+  digest: "sha512:13fdbdd402156a8ba32e985c5fdf25288d6be4e0adb24a99ae3201335d0ccc960cdb484dcb9378ed7706cf56f3294bba74a4e81e2def278f3e7881abbd16d368"
   variant: "genericcloud"
-- location: "https://cloud.debian.org/images/cloud/bookworm/20261130-2678/debian-12-genericcloud-arm64-20261130-2678.qcow2"
+- location: "https://cloud.debian.org/images/cloud/bookworm/20261217-2695/debian-12-genericcloud-arm64-20261217-2695.qcow2"
   arch: "aarch64"
-  digest: "sha512:6cc556b7227ef0b5f4025aef39789030d252ea919ff33e9187d6e3bb085f051a3c8fcef929bf80b8f8f8fdfe885d7c998d95326ab033e08d33e3213107c7be47"
+  digest: "sha512:6222af86c153874ab682f2b9f440934eff3f15a4cc1e0066f85339d05bd3a9f871de21935fe4be91a16b4738e3edf3659f0c4ebe5e722f4f96cd44842af8828c"
   variant: "genericcloud"
-- location: "https://cloud.debian.org/images/cloud/bookworm/20261130-2678/debian-12-generic-ppc64el-20261130-2678.qcow2"
+- location: "https://cloud.debian.org/images/cloud/bookworm/20261217-2695/debian-12-generic-ppc64el-20261217-2695.qcow2"
   arch: "ppc64le"
-  digest: "sha512:0a0055dbd6630525b8a181fa0ade770abe5351c4905cbad508d9f7202f787c792e413c1b1575c8d491d2a275a4ba892d9ed15aedb0f76b9877bdabe702108dce"
+  digest: "sha512:cb1be0305a1dc9b5c93dedca7d6a5d571822352157c569334745b3cb722b71c606c500013172e940be49a3a6f598bed35fe14a13ff5ca8a31ac6c52c70c543c4"
   variant: "generic"
 
 # Fallback to the latest release image.
@@ -30,17 +30,17 @@ images:
   variant: "generic"
 
 # Try to use release-yyyyMMdd nocloud image if available.
-- location: "https://cloud.debian.org/images/cloud/bookworm/20261130-2678/debian-12-nocloud-amd64-20261130-2678.qcow2"
+- location: "https://cloud.debian.org/images/cloud/bookworm/20261217-2695/debian-12-nocloud-amd64-20261217-2695.qcow2"
   arch: "x86_64"
-  digest: "sha512:c6e1a782259680dd6ab9ef292fd0ae64543a011b80a148ad6199d866529f5f9d275268d86ea9717805531c21203446def230ae3d9eed370a5cd2a344b0bac31d"
+  digest: "sha512:0b9e26703195625235f8981ddd93065d67a83da412d9dc26e5d8f91354c39738f5e46de19055af5e88b1c226ec06cc839e3cdd72cfcc55ca2e6538634ebcdf33"
   variant: "nocloud"
-- location: "https://cloud.debian.org/images/cloud/bookworm/20261130-2678/debian-12-nocloud-arm64-20261130-2678.qcow2"
+- location: "https://cloud.debian.org/images/cloud/bookworm/20261217-2695/debian-12-nocloud-arm64-20261217-2695.qcow2"
   arch: "aarch64"
-  digest: "sha512:b6594a1d446933b50c399cb4a9d4575060f9d46a1a91bbd0eaf059aea00aca26def77a9a8c95a5c883083e6bd60963044667084782711b3171f0a35bc4ccfc7c"
+  digest: "sha512:801596d6aeebc6b66d4680492b13329b50806f6895052b9f30ec5befa9c8aedcc7d928585d2f3ebebb19fcddcf04d392d59d9e52909c546fdc14b4a36495b62b"
   variant: "nocloud"
-- location: "https://cloud.debian.org/images/cloud/bookworm/20261130-2678/debian-12-nocloud-ppc64el-20261130-2678.qcow2"
+- location: "https://cloud.debian.org/images/cloud/bookworm/20261217-2695/debian-12-nocloud-ppc64el-20261217-2695.qcow2"
   arch: "ppc64le"
-  digest: "sha512:b11a7db7eccc73a3b88fd9312540669c98e819ac11912c9d55fe97d0135f746c648a69519d118829d818ac31b64aea6b6eeb660fa1a32e64859bee7d00c67c1a"
+  digest: "sha512:538d30dc396d6c8f1f7d712dca3f2ed2c4b57c02906e071dda431702cb6b1371454b651634c839ff64df8b45392465c2dbe4f64b2dbca28e05e626155e7b9baf"
   variant: "nocloud"
 
 # Fallback nocloud images
