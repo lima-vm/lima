@@ -1243,11 +1243,15 @@ func VirtiofsdCmdline(cfg Config, mountIndex int, version *semver.Version) ([]st
 		"--shared-dir", mount.Location,
 	}
 	if mount.Writable == nil || !*mount.Writable {
-		if virtiofsdSupportsReadonly(version) {
+		switch {
+		case virtiofsdSupportsReadonly(version):
 			args = append(args, "--readonly")
-		} else {
-			logrus.Warnf("virtiofsd does not support --readonly (requires virtiofsd >= 1.13.0); "+
+		case version == nil:
+			logrus.Warnf("Unknown virtiofsd version, assuming that --readonly is not supported (requires virtiofsd >= 1.13.0); "+
 				"the guest will be able to remount %q as writable", mount.Location)
+		default:
+			logrus.Warnf("virtiofsd %s does not support --readonly (requires virtiofsd >= 1.13.0); "+
+				"the guest will be able to remount %q as writable", version, mount.Location)
 		}
 	}
 	return args, nil
