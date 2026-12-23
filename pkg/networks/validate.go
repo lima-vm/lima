@@ -18,6 +18,23 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 )
 
+// ValidateName checks that name is valid for the given network mode.
+func ValidateName(name, mode string) error {
+	if err := identifiers.Validate(name); err != nil {
+		return fmt.Errorf("invalid network name %#q: %w", name, err)
+	}
+	// On Linux the name of the bridge is derived from the network name, and the
+	// kernel truncates anything longer than IFNAMSIZ-1. Only enforced on Linux so
+	// that existing macOS configurations, where no bridge is created, keep
+	// working.
+	if runtime.GOOS == "linux" && mode != ModeUserV2 && mode != ModeBridged {
+		if bridge := bridgePrefix + name; len(bridge) > maxIfNameLen {
+			return fmt.Errorf("network name %#q is too long: the bridge %#q would exceed %d characters", name, bridge, maxIfNameLen)
+		}
+	}
+	return nil
+}
+
 func (c *Config) Validate() error {
 	// The group name and the per-network name/mode/interface are interpolated
 	// verbatim into the sudoers file (sudoers.go) and into the socket_vmnet
@@ -33,17 +50,8 @@ func (c *Config) Validate() error {
 		}
 	}
 	for name, nw := range c.Networks {
-		if err := identifiers.Validate(name); err != nil {
-			return fmt.Errorf("invalid network name %#q: %w", name, err)
-		}
-		// On Linux the name of the bridge is derived from the network name, and the
-		// kernel truncates anything longer than IFNAMSIZ-1. Only enforced here so
-		// that existing macOS configurations, where no bridge is created, keep
-		// working.
-		if runtime.GOOS == "linux" && nw.Mode != ModeUserV2 && nw.Mode != ModeBridged {
-			if bridge := bridgePrefix + name; len(bridge) > maxIfNameLen {
-				return fmt.Errorf("network name %#q is too long: the bridge %#q would exceed %d characters", name, bridge, maxIfNameLen)
-			}
+		if err := ValidateName(name, nw.Mode); err != nil {
+			return err
 		}
 		if nw.Mode != "" {
 			if err := identifiers.Validate(nw.Mode); err != nil {
