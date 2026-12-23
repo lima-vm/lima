@@ -40,7 +40,7 @@ provision:
     set -eux -o pipefail
     test -d ~/usernetes && exit 0
     cd ~
-    git clone --branch=gen2-v20251218.0 https://github.com/rootless-containers/usernetes
+    git clone --branch=gen3-v20261224.0 https://github.com/rootless-containers/usernetes
 - mode: user
   script: |
     #!/bin/bash
@@ -59,7 +59,7 @@ provision:
     sleep 5
     make kubeadm-init
     # Installing a Pod network add-on
-    make install-flannel
+    make install-cni
     # Control plane node isolation
     make kubeconfig
     kubectl taint nodes --all node-role.kubernetes.io/control-plane-
