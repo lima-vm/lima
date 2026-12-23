@@ -37,6 +37,16 @@ func (l *fakeListener) Accept() (net.Conn, error) {
 	return c, nil
 }
 
+// rootConn has a reserved source port, as a conn from root in the guest does.
+type rootConn struct{ net.Conn }
+
+func (rootConn) SourcePort() uint32 { return 1023 }
+
+type userConn struct{ net.Conn }
+
+func (userConn) SourcePort() uint32 { return 1024 }
+
+// Only root in the guest can bind a source port below 1024. Other conns are closed and take no slot.
 func TestAcceptUSBIP(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l := &fakeListener{conns: make(chan net.Conn)}
@@ -44,27 +54,33 @@ func TestAcceptUSBIP(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		go acceptUSBIP(ctx, l, usbip.NewServer(nil))
-		served := func() (guest net.Conn, ok bool) {
+		served := func(wrap func(net.Conn) net.Conn) (guest net.Conn, ok bool) {
 			guest, srv := net.Pipe()
 			assert.NilError(t, guest.SetReadDeadline(time.Now().Add(time.Millisecond)))
-			l.conns <- srv
+			l.conns <- wrap(srv)
 			_, err := guest.Read(make([]byte, 1))
 			return guest, errors.Is(err, os.ErrDeadlineExceeded)
 		}
+		root := func(c net.Conn) net.Conn { return rootConn{c} }
 
 		l.conns <- nil // an accept error does not end the loop
+		for range maxUSBIPConns {
+			_, ok := served(func(c net.Conn) net.Conn { return userConn{c} })
+			assert.Assert(t, !ok, "served an unprivileged port")
+		}
+		_, ok := served(func(c net.Conn) net.Conn { return c })
+		assert.Assert(t, !ok, "served a conn with no source port to check")
 
 		var guest net.Conn
-		var ok bool
 		for range maxUSBIPConns {
-			guest, ok = served()
+			guest, ok = served(root)
 			assert.Assert(t, ok)
 		}
-		_, ok = served()
+		_, ok = served(root)
 		assert.Assert(t, !ok, "served more than %d conns", maxUSBIPConns)
 		assert.NilError(t, guest.Close())
 		synctest.Wait()
-		_, ok = served()
+		_, ok = served(root)
 		assert.Assert(t, ok, "a closed conn kept its slot")
 	})
 }

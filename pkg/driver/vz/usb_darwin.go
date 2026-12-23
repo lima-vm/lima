@@ -118,6 +118,12 @@ func acceptUSBIP(ctx context.Context, l net.Listener, s *usbip.Server) {
 			logrus.WithError(err).Warn("usbip: vsock accept error")
 			continue
 		}
+		// Linux lets only root bind a source port below 1024, so other guest users get no session and no slot.
+		if c, ok := conn.(interface{ SourcePort() uint32 }); !ok || c.SourcePort() > 1023 {
+			logrus.Debug("usbip: refused a connection from an unprivileged guest port")
+			_ = conn.Close()
+			continue
+		}
 		select {
 		case slots <- struct{}{}:
 		default:
