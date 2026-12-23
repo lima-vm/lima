@@ -26,6 +26,11 @@ func StartServer(ctx context.Context, lis net.Listener, guest *GuestServer) erro
 		grpc.ReadBufferSize(8<<20),
 		grpc.WriteBufferSize(8<<20),
 		grpc.MaxConcurrentStreams(2048),
+		// Mirror the host-side client caps (pkg/guestagent/api/client):
+		// requests from the host (Tunnel/Inotify) are small, while
+		// GetInfo/GetEvents responses may carry large port lists.
+		grpc.MaxRecvMsgSize(16<<20),
+		grpc.MaxSendMsgSize(64<<20),
 		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 0, Timeout: 0, MaxConnectionIdle: 0}),
 	)
 	api.RegisterGuestServiceServer(server, guest)
