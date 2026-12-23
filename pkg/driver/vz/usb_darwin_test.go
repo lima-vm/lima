@@ -10,7 +10,9 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -100,4 +102,52 @@ func TestUSBDriverConfigure(t *testing.T) {
 	assert.Assert(t, !usbEnabled(cfg))
 	cfg.USB.Enabled = new(true)
 	assert.Assert(t, usbEnabled(cfg))
+}
+
+func TestUSBIPBootScript(t *testing.T) {
+	scripts, err := New().BootScripts(t.Context())
+	assert.NilError(t, err)
+	script := string(scripts["boot.Linux/34-usbip-attach.sh"])
+
+	stubs := map[string]string{
+		"lima-guestagent": `echo "ga $*" >>"$LOG"`,
+		"modprobe":        `echo modprobe >>"$LOG"; [ -e "$DIR/module" ]`,
+		"timeout":         `echo "timeout $1" >>"$LOG"; shift; exec "$@"`,
+		"apt-get":         `echo "apt-get $1" >>"$LOG"; [ "$1" != update ] || exit 100; touch "$DIR/module"`,
+	}
+	for name, tc := range map[string]struct {
+		osRelease string
+		module    bool
+		want      string
+	}{
+		"module present":       {"ID=ubuntu", true, "modprobe"},
+		"ubuntu, update fails": {"ID=ubuntu", false, "modprobe,timeout 120,apt-get update,apt-get install,modprobe"},
+		"no module":            {"ID=debian", false, "modprobe"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			files := map[string]string{"os-release": tc.osRelease}
+			if tc.module {
+				files["module"] = ""
+			}
+			assert.NilError(t, os.Mkdir(filepath.Join(dir, "bin"), 0o755))
+			for stub, body := range stubs {
+				files["bin/"+stub] = "#!/bin/sh\n" + body + "\n"
+			}
+			for file, body := range files {
+				assert.NilError(t, os.WriteFile(filepath.Join(dir, file), []byte(body), 0o755))
+			}
+			log := filepath.Join(dir, "log")
+			cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", strings.ReplaceAll(script, "/etc/os-release", filepath.Join(dir, "os-release")))
+			cmd.Env = []string{
+				"PATH=" + filepath.Join(dir, "bin") + ":/usr/bin:/bin", "DIR=" + dir, "LOG=" + log,
+				"LIMA_CIDATA_GUEST_INSTALL_PREFIX=" + dir, "LIMA_CIDATA_SKIP_DEFAULT_DEPENDENCY_RESOLUTION=",
+			}
+			out, err := cmd.CombinedOutput()
+			assert.NilError(t, err, string(out))
+			calls, err := os.ReadFile(log)
+			assert.NilError(t, err)
+			assert.Equal(t, strings.ReplaceAll(strings.TrimSpace(string(calls)), "\n", ","), "ga usb probe,"+tc.want+",ga usb attach --all")
+		})
+	}
 }
