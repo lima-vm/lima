@@ -6,7 +6,6 @@
 package vz
 
 import (
-	"context"
 	"errors"
 	"net"
 	"os"
@@ -39,6 +38,11 @@ func (l *fakeListener) Accept() (net.Conn, error) {
 	return c, nil
 }
 
+func (l *fakeListener) Close() error {
+	close(l.conns)
+	return nil
+}
+
 // rootConn has a reserved source port, as a conn from root in the guest does.
 type rootConn struct{ net.Conn }
 
@@ -52,10 +56,8 @@ func (userConn) SourcePort() uint32 { return 1024 }
 func TestAcceptUSBIP(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l := &fakeListener{conns: make(chan net.Conn)}
-		defer close(l.conns)
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		go acceptUSBIP(ctx, l, usbip.NewServer(nil))
+		stop := serveUSBIP(t.Context(), l, usbip.NewServer(nil), func() {})
+		defer stop()
 		served := func(wrap func(net.Conn) net.Conn) (guest net.Conn, ok bool) {
 			guest, srv := net.Pipe()
 			assert.NilError(t, guest.SetReadDeadline(time.Now().Add(time.Millisecond)))
@@ -85,6 +87,68 @@ func TestAcceptUSBIP(t *testing.T) {
 		_, ok = served(root)
 		assert.Assert(t, ok, "a closed conn kept its slot")
 	})
+}
+
+// slowProvider keeps a session busy until end is closed.
+type slowProvider struct {
+	usbip.Provider // only Devices is used
+	end            chan struct{}
+}
+
+func (p slowProvider) Devices() ([]usbip.DeviceInfo, error) {
+	<-p.end
+	return nil, nil
+}
+
+// The hostagent exits after the stop, so it must wait for the sessions, but not for a hung one.
+func TestServeUSBIPStop(t *testing.T) {
+	for name, tc := range map[string]struct{ session, want time.Duration }{
+		"session drains": {4 * time.Second, 4 * time.Second},
+		"session hangs":  {time.Hour, usbipStopTimeout},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				l := &fakeListener{conns: make(chan net.Conn)}
+				p := slowProvider{end: make(chan struct{})}
+				handBacks := 0
+				stop := serveUSBIP(t.Context(), l, usbip.NewServer(p), func() { handBacks++ })
+				guest, srv := net.Pipe()
+				l.conns <- rootConn{srv}
+				_, err := guest.Write([]byte{0x01, 0x11, 0x80, 0x05, 0, 0, 0, 0}) // OP_REQ_DEVLIST
+				assert.NilError(t, err)
+				synctest.Wait()
+
+				start := time.Now()
+				time.AfterFunc(tc.session, func() { close(p.end) })
+				stop()
+				assert.Equal(t, time.Since(start), tc.want)
+				stop() // Stop and RunGUI may both call it
+				synctest.Wait()
+				assert.Equal(t, handBacks, 1)
+				<-p.end
+			})
+		})
+	}
+}
+
+// The hostagent exits when RunGUI returns, even if Stop still runs. Runtime grants end with the VM.
+func TestRunGUIStopsUSBIP(t *testing.T) {
+	inst := &limatype.Instance{Dir: t.TempDir(), Config: &limatype.LimaYAML{
+		Video: limatype.Video{Display: new("none")},
+		USB:   limatype.USB{Devices: []limatype.USBDevice{{Name: "uart", VendorID: "0403", ProductID: "6015", BusAddr: "1-0x01200000"}}},
+	}}
+	grant := usbip.EntryFor(usbip.DeviceInfo{Vendor: 0x403, Product: 0x6015, BusID: "1-0x01100000"})
+	assert.NilError(t, usbip.WriteAllowlist(inst.Dir, []usbip.AllowEntry{grant}))
+	d := &usbDriver{LimaVzDriver: &LimaVzDriver{Instance: inst}}
+	assert.ErrorContains(t, d.RunGUI(t.Context()), "not supported") // USB never started
+
+	stopped := false
+	d.usbip = func() { stopped = true }
+	assert.ErrorContains(t, d.RunGUI(t.Context()), "not supported")
+	assert.Assert(t, stopped)
+	got, err := usbip.ReadAllowlist(inst.Dir)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, []usbip.AllowEntry{{Name: "uart", VendorID: "0403", ProductID: "6015", BusAddr: "1-0x01200000"}})
 }
 
 // Without the wrapper, the VM would start with no USB/IP server.

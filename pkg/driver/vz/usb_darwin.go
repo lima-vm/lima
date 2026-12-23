@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"net"
 	"slices"
+	"sync"
+	"time"
 
 	"github.com/sirupsen/logrus"
 
@@ -22,6 +24,10 @@ import (
 
 // maxUSBIPConns is twice vhci's default 16 ports; raise it if a guest needs more.
 const maxUSBIPConns = 32
+
+// usbipStopTimeout bounds a stop with a hung device. Sessions take up to 4 s to end, and up to 4 s more if a disk
+// must be mounted on the host again, all at the same time.
+const usbipStopTimeout = 10 * time.Second
 
 // usbDriver runs the USB/IP server for the VM's lifetime, so vm_darwin.go needs no USB/IP code.
 type usbDriver struct {
@@ -58,6 +64,13 @@ func (d *usbDriver) Stop(ctx context.Context) error {
 	return err
 }
 
+// RunGUI returns once the VM stopped or its window closed. The hostagent then exits without waiting for Stop.
+func (d *usbDriver) RunGUI(ctx context.Context) error {
+	err := d.LimaVzDriver.RunGUI(ctx)
+	d.stopUSBIP()
+	return err
+}
+
 func (d *usbDriver) stopUSBIP() {
 	if d.usbip == nil {
 		return
@@ -83,7 +96,7 @@ func (m *virtualMachineWrapper) startUSBIPServer(ctx context.Context, inst *lima
 	if hosts, err := usbip.List(); err == nil {
 		warnUnmatchedDevices(hosts, inst.Config.USB.Devices)
 	}
-	server := usbip.NewServer(usbip.NewProvider(inst.Dir))
+	provider := usbip.NewProvider(inst.Dir)
 
 	socketDevices := m.SocketDevices()
 	if len(socketDevices) == 0 {
@@ -94,21 +107,49 @@ func (m *virtualMachineWrapper) startUSBIPServer(ctx context.Context, inst *lima
 		return nil, fmt.Errorf("listening on vsock port %d: %w", usbip.VsockPort, err)
 	}
 
-	// The server outlives ctx: only usbDriver.Stop may end it.
-	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	context.AfterFunc(ctx, func() { _ = listener.Close() })
-
-	go acceptUSBIP(ctx, listener, server)
-
+	stop := serveUSBIP(ctx, listener, usbip.NewServer(provider), provider.HandBack)
 	logrus.Infof("usbip: serving allowlisted USB devices on vsock port %d", usbip.VsockPort)
-	return cancel, nil
+	return stop, nil
+}
+
+// serveUSBIP returns a stop function that waits until all devices are handed back,
+// as nothing can do that once the hostagent exited.
+func serveUSBIP(ctx context.Context, l net.Listener, s *usbip.Server, handBack func()) (stop func()) {
+	// The server outlives ctx: only usbDriver may end it.
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	context.AfterFunc(ctx, func() { _ = l.Close() })
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		acceptUSBIP(ctx, l, s)
+	}()
+
+	// Stop and RunGUI may both call it, and both must wait.
+	return sync.OnceFunc(func() {
+		cancel()
+		handedBack := make(chan struct{})
+		go func() {
+			defer close(handedBack)
+			// First, so that the sessions do not wait for their devices to come back to macOS.
+			handBack()
+			<-done
+		}()
+		select {
+		case <-handedBack:
+		case <-time.After(usbipStopTimeout):
+			logrus.Warnf("usbip: USB devices still in use after %s; replug any that macOS does not show", usbipStopTimeout)
+		}
+	})
 }
 
 // acceptUSBIP does not use acceptloop.Serve, which ends at an error it does not know. vz fails Accept
 // once for each guest connection it cannot open, and its NSError hides the errno, even EMFILE.
 // Accept blocks after that, so the loop needs no backoff.
+// It returns once its sessions ended too.
 func acceptUSBIP(ctx context.Context, l net.Listener, s *usbip.Server) {
 	slots := make(chan struct{}, maxUSBIPConns)
+	var sessions sync.WaitGroup
+	defer sessions.Wait()
 	for {
 		conn, err := l.Accept()
 		if err != nil {
@@ -131,7 +172,7 @@ func acceptUSBIP(ctx context.Context, l net.Listener, s *usbip.Server) {
 			_ = conn.Close()
 			continue
 		}
-		go func() {
+		sessions.Go(func() {
 			defer func() { <-slots }()
 			defer conn.Close()
 			stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
@@ -140,7 +181,7 @@ func acceptUSBIP(ctx context.Context, l net.Listener, s *usbip.Server) {
 			if err != nil && ctx.Err() == nil && !errors.Is(err, usbip.ErrDeviceGone) {
 				logrus.WithError(err).Warn("usbip: session ended")
 			}
-		}()
+		})
 	}
 }
 
