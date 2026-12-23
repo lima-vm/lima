@@ -1,29 +1,29 @@
 images:
 # Try to use release-yyyyMMdd image if available. Note that release-yyyyMMdd will be removed after several months.
 
-- location: "https://cloud-images.ubuntu.com/releases/jammy/release-20261109/ubuntu-22.04-server-cloudimg-amd64.img"
+- location: "https://cloud-images.ubuntu.com/releases/jammy/release-20261213/ubuntu-22.04-server-cloudimg-amd64.img"
   arch: "x86_64"
-  digest: "sha256:77d19e53656f87c95f1f6c6be59c789083b3f77fa08f9d88011ee04085c61f87"
+  digest: "sha256:3b788f8261b332ecda073aae2d3eed458b54a824479c045a4902bc4861932143"
   variant: "server"
-- location: "https://cloud-images.ubuntu.com/releases/jammy/release-20261109/ubuntu-22.04-server-cloudimg-arm64.img"
+- location: "https://cloud-images.ubuntu.com/releases/jammy/release-20261213/ubuntu-22.04-server-cloudimg-arm64.img"
   arch: "aarch64"
-  digest: "sha256:e429865ad84a083a84fdbd51bf6fd6e4174bbb1610ba0d72ca01014c656d45bc"
+  digest: "sha256:da58081ede3524e4807735659f93c34e5ca15a329a382f720bbc4ea0b7d3b0fb"
   variant: "server"
-- location: "https://cloud-images.ubuntu.com/releases/jammy/release-20261109/ubuntu-22.04-server-cloudimg-riscv64.img"
+- location: "https://cloud-images.ubuntu.com/releases/jammy/release-20261213/ubuntu-22.04-server-cloudimg-riscv64.img"
   arch: "riscv64"
-  digest: "sha256:b402506d140f4c3c672007977eab768b8688ce567cd7ace499a6b444da6768d8"
+  digest: "sha256:bfb8ce583d179dfd9e9901a52c2616b233d8b108caa650a7f0b078ce08fe3f9d"
   variant: "server"
-- location: "https://cloud-images.ubuntu.com/releases/jammy/release-20261109/ubuntu-22.04-server-cloudimg-armhf.img"
+- location: "https://cloud-images.ubuntu.com/releases/jammy/release-20261213/ubuntu-22.04-server-cloudimg-armhf.img"
   arch: "armv7l"
-  digest: "sha256:e43b2e4ea28e0f40aa8840b0f914c2ff0558d77c2b5c3fb16e4cfe18302422a3"
+  digest: "sha256:5d0e088ae582afb46c2b5bbed9884031c31c340b8baed867d8d18f54e7b8ef76"
   variant: "server"
-- location: "https://cloud-images.ubuntu.com/releases/jammy/release-20261109/ubuntu-22.04-server-cloudimg-s390x.img"
+- location: "https://cloud-images.ubuntu.com/releases/jammy/release-20261213/ubuntu-22.04-server-cloudimg-s390x.img"
   arch: "s390x"
-  digest: "sha256:4ae0ac2b7c5452bb0b888cf4ca8e00e3b7531ac78ac107fcee1b2ed5f39d8ae2"
+  digest: "sha256:aca9ac1c97f830204802f4b34f478d48e051bbfe4a262ed05a6537a2389740a3"
   variant: "server"
-- location: "https://cloud-images.ubuntu.com/releases/jammy/release-20261109/ubuntu-22.04-server-cloudimg-ppc64el.img"
+- location: "https://cloud-images.ubuntu.com/releases/jammy/release-20261213/ubuntu-22.04-server-cloudimg-ppc64el.img"
   arch: "ppc64le"
-  digest: "sha256:dd5ae5701ecdcfcf34155e875ac76f2c04a1f2ec3a4f57b7a2ad9a2958b48143"
+  digest: "sha256:6e8deed44e50703ca0a3af2deb7444e448687bc60e2addacbe335acaa505aa0b"
   variant: "server"
 # Fallback to the latest release image.
 # Hint: run `limactl prune` to invalidate the cache
@@ -53,9 +53,9 @@ images:
   variant: "server"
 
 # Try to use release-yyyyMMdd minimal image if available.
-- location: "https://cloud-images.ubuntu.com/minimal/releases/jammy/release-20261203/ubuntu-22.04-minimal-cloudimg-amd64.img"
+- location: "https://cloud-images.ubuntu.com/minimal/releases/jammy/release-20261216/ubuntu-22.04-minimal-cloudimg-amd64.img"
   arch: "x86_64"
-  digest: "sha256:17fa8b9399d4f47986b42a0949984466e8a4a16c5266423cfeea53f327003ea7"
+  digest: "sha256:c6a20ae560937359db570f9cd8e2be69671c3344eba122796ef769e78fbadd58"
   variant: "minimal"
 
 # Fallback minimal images

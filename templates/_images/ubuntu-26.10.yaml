@@ -65,13 +65,13 @@ images:
   variant: "server"
 
 # Try to use release-yyyyMMdd minimal image if available.
-- location: "https://cloud-images.ubuntu.com/minimal/releases/stonking/release-20261124/ubuntu-26.10-minimal-cloudimg-amd64.img"
+- location: "https://cloud-images.ubuntu.com/minimal/releases/stonking/release-20261215/ubuntu-26.10-minimal-cloudimg-amd64.img"
   arch: "x86_64"
-  digest: "sha256:4e420b4f8043a6c302e99a065ed14a93c0790414bd5ce2a4a9efd3278a81bda6"
+  digest: "sha256:468ae78139735aa86a954dda3ed5216e97c8703b198f1f143652c5ce81ed3f39"
   variant: "minimal"
-- location: "https://cloud-images.ubuntu.com/minimal/releases/stonking/release-20261124/ubuntu-26.10-minimal-cloudimg-arm64.img"
+- location: "https://cloud-images.ubuntu.com/minimal/releases/stonking/release-20261215/ubuntu-26.10-minimal-cloudimg-arm64.img"
   arch: "aarch64"
-  digest: "sha256:8bb76865e4876f990bf03e16c459ff3aa447aba4bae7a8a1c5cda01d3345fe57"
+  digest: "sha256:b8531709fd18d472a3e03c8337e6e8a1409923df81e1ade2f961b17eb3ded71f"
   variant: "minimal"
 
 # Fallback minimal images

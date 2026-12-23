@@ -1,18 +1,18 @@
 images:
 # Try to use release-yyyyMMdd image if available. Note that release-yyyyMMdd will be removed after several months.
 
-- location: "https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-20261130.0.x86_64.qcow2"
+- location: "https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-20261215.0.x86_64.qcow2"
   arch: "x86_64"
-  digest: "sha256:8eef589b5934dd8b3b96fc974a3b5a3d9b47fbf864ea08f9f1f82de13a09615f"
-- location: "https://cloud.centos.org/centos/10-stream/aarch64/images/CentOS-Stream-GenericCloud-10-20261130.0.aarch64.qcow2"
+  digest: "sha256:85f792e7758a40b5d14736c423e8f4a23a6f261ae718b2d7e512dfa87cd6eb77"
+- location: "https://cloud.centos.org/centos/10-stream/aarch64/images/CentOS-Stream-GenericCloud-10-20261215.0.aarch64.qcow2"
   arch: "aarch64"
-  digest: "sha256:a1e5d5ff7fcdff2d46cfc3c8297d9346f2587e59f801318fd8cb49425b4043af"
-- location: "https://cloud.centos.org/centos/10-stream/s390x/images/CentOS-Stream-GenericCloud-10-20261130.0.s390x.qcow2"
+  digest: "sha256:e61113fa34640056a576675415ed0e0cd819d067d5b87e61fcb8eb72214badef"
+- location: "https://cloud.centos.org/centos/10-stream/s390x/images/CentOS-Stream-GenericCloud-10-20261215.0.s390x.qcow2"
   arch: "s390x"
-  digest: "sha256:aed8832a6590b976966007c1ed3569b5d449da5d5220f85a02bfc3ecebd536ea"
-- location: "https://cloud.centos.org/centos/10-stream/ppc64le/images/CentOS-Stream-GenericCloud-10-20261130.0.ppc64le.qcow2"
+  digest: "sha256:a76f452ec943dc5e361ef923c65a6a5b63aa56a01eea735682894101342b5b48"
+- location: "https://cloud.centos.org/centos/10-stream/ppc64le/images/CentOS-Stream-GenericCloud-10-20261215.0.ppc64le.qcow2"
   arch: "ppc64le"
-  digest: "sha256:6ad7128ecdbfa2745d7670a5cd8a5a5206cb12024e26b7ccbcec39a9186ba449"
+  digest: "sha256:ec40ed3264ab0fd76bab9f34b0f7f855535aff17c0e24a04426d1077e311626b"
 # Fallback to the latest release image.
 # Hint: run `limactl prune` to invalidate the cache
 
