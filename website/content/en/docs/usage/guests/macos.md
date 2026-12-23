@@ -134,12 +134,12 @@ A macOS 27.2.1 guest installs and boots with either value.
 `limactl screenshot` needs the window, so it is not available with `headless`.
 
 ## Caveats
-- No support for automatic port forwarding.
+- No support for automatic port forwarding in Lima < 2.4.
   Use `ssh -L` to manually set up port forwarding, or,
   use the [`vzNAT`]({{< ref "/docs/config/network/vznat" >}}) network to access the guest by its IP.
 - No support for installing custom `caCerts`
 
 ## Plain mode
-containerd and automatic port forwarding are not available on macOS guests regardless
-of the mode, so [plain mode]({{< ref "/docs/config/plain" >}}) additionally disables only the
-host directory mounts.
+containerd is not available on macOS guests regardless of the mode, so
+[plain mode]({{< ref "/docs/config/plain" >}}) additionally disables only the host directory mounts
+and automatic port forwarding (Lima >= 2.4).

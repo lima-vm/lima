@@ -604,13 +604,21 @@ func (l *LimaVzDriver) removePIDFile() {
 	}
 }
 
-func (l *LimaVzDriver) GuestAgentConn(_ context.Context) (net.Conn, string, error) {
-	for _, socket := range l.machine.SocketDevices() {
-		connect, err := socket.Connect(uint32(l.vSockPort))
-		return connect, "vsock", err
-	}
+const guestAgentConnTimeout = 5 * time.Second
 
-	return nil, "", errors.New("unable to connect to guest agent via vsock port 2222")
+func (l *LimaVzDriver) GuestAgentConn(ctx context.Context) (net.Conn, string, error) {
+	sockets := l.machine.SocketDevices()
+	if len(sockets) == 0 {
+		return nil, "", errors.New("unable to connect to guest agent via vsock port 2222")
+	}
+	// Virtualization.framework may never respond when the guest agent is being restarted
+	ctx, cancel := context.WithTimeout(ctx, guestAgentConnTimeout)
+	defer cancel()
+	conn, err := sockets[0].ConnectContext(ctx, uint32(l.vSockPort))
+	if err != nil {
+		return nil, "", err
+	}
+	return conn, "vsock", nil
 }
 
 func (l *LimaVzDriver) Info(_ context.Context) driver.Info {
