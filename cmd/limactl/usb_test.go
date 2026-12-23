@@ -135,6 +135,86 @@ func TestAttachRollsBack(t *testing.T) {
 	}
 }
 
+func TestAttachAfterDetach(t *testing.T) {
+	for name, tc := range map[string]struct {
+		devices []limatype.USBDevice
+		// returns is whether a guest reboot imports the device after a replug.
+		returns bool
+	}{
+		"busAddr":     {[]limatype.USBDevice{{VendorID: "0403", ProductID: "6015", BusAddr: uartBusid}}, true},
+		"wildcard":    {[]limatype.USBDevice{{VendorID: "0403", ProductID: "6015"}}, true},
+		"not in YAML": {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("LIMA_HOME", t.TempDir())
+			inst := newUSBTestInstance(t, tc.devices...)
+			dev := uart
+			dev.RegistryID = 1
+			allowed := func() bool {
+				list, err := usbip.ReadAllowlist(inst.Dir)
+				assert.NilError(t, err)
+				return usbip.Allowed(list, usbip.EntryFor(dev))
+			}
+			assert.NilError(t, usbip.WriteAllowlist(inst.Dir, usbip.ConfigEntries(tc.devices)))
+			stubGuest(t, func() (string, error) { return "", nil })
+			assert.NilError(t, attachDevice(t.Context(), inst, dev, ""))
+
+			lockPath, release := holdDevice(t, "vm1")
+			endOnRevoke(lockPath, func() {
+				assert.Check(t, !allowed(), "the guest can import it again before detach ends")
+				usbip.NewProvider(inst.Dir).Unplugged(dev) // as the server does when the session ends
+				release()
+			})
+			assert.NilError(t, detachDevice(inst, []usbip.DeviceInfo{dev}, "", "403", "6015"))
+			_, held := usbip.Holder(uartBusid)
+			assert.Assert(t, !held)
+			assert.Assert(t, !allowed(), "guest root can import it again")
+
+			assert.NilError(t, attachDevice(t.Context(), inst, dev, ""))
+			assert.Assert(t, allowed())
+			usbip.NewProvider(inst.Dir).Unplugged(dev)
+			dev.RegistryID = 2
+			assert.Equal(t, allowed(), tc.returns)
+		})
+	}
+}
+
+func TestDetachLeavesOtherDevices(t *testing.T) {
+	t.Setenv("LIMA_HOME", t.TempDir())
+	inst := newUSBTestInstance(t)
+	twin := uart
+	twin.BusID = "1-0x01200000"
+	grants := []usbip.AllowEntry{usbip.EntryFor(twin), usbip.EntryFor(uart)}
+	assert.NilError(t, usbip.WriteAllowlist(inst.Dir, grants))
+	assert.ErrorContains(t, detachDevice(inst, nil, "", "0403", "6015"), "multiple devices")
+
+	holdDevice(t, "vm2")
+	assert.NilError(t, detachDevice(inst, []usbip.DeviceInfo{uart}, uartBusid, "", ""))
+	holder, _ := usbip.Holder(uartBusid)
+	assert.Equal(t, holder, "vm2")
+	list, err := usbip.ReadAllowlist(inst.Dir)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, list, grants[:1])
+}
+
+// The session names its holder as on disk, but macOS also finds the instance by a name in other case.
+func TestDetachCommand(t *testing.T) {
+	t.Setenv("LIMA_HOME", t.TempDir())
+	inst := newUSBTestInstance(t)
+	assert.NilError(t, os.WriteFile(filepath.Join(inst.Dir, "lima.yaml"), []byte("{vmType: vz, images: [{location: /}]}"), 0o644))
+	assert.NilError(t, usbip.WriteAllowlist(inst.Dir, []usbip.AllowEntry{usbip.EntryFor(uart)}))
+	endOnRevoke(holdDevice(t, "vm1"))
+	name := "VM1"
+	if _, err := os.Stat(filepath.Join(filepath.Dir(inst.Dir), name)); err != nil {
+		name = "vm1" // case-sensitive volume
+	}
+	cmd := newUsbDetachCommand()
+	cmd.SetArgs([]string{name, uartBusid})
+	assert.NilError(t, cmd.Execute())
+	_, held := usbip.Holder(uartBusid)
+	assert.Assert(t, !held)
+}
+
 func TestUSBListJSON(t *testing.T) {
 	t.Setenv("LIMA_HOME", t.TempDir())
 	inst := newUSBTestInstance(t)
