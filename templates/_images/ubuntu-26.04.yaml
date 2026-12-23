@@ -1,36 +1,36 @@
 images:
 # Try to use release-yyyyMMdd image if available. Note that release-yyyyMMdd will be removed after several months.
 
-- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261129/ubuntu-26.04-server-cloudimg-amd64.img"
+- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261212/ubuntu-26.04-server-cloudimg-amd64.img"
   arch: "x86_64"
-  digest: "sha256:28e6cfe70a195c262710462f8047639f7948b48adcb4a3f1417fe1a53850ab6d"
+  digest: "sha256:3deac6366b7ab3a2f0c60e96292362ec707ea245c8a5d3cbdff02f5afaa6f1c0"
   variant: "server"
 # x86-64-v3 optimized image. Still runs as x86_64, distinguished by archVariant.
 # Select it with `limactl start --arch-variant v3`.
-- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261129/ubuntu-26.04-server-cloudimg-amd64v3.img"
+- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261212/ubuntu-26.04-server-cloudimg-amd64v3.img"
   arch: "x86_64"
-  digest: "sha256:e4d3268ca95d3110bcffa7517a1647c646942ea26204846b35f2afbc29cda507"
+  digest: "sha256:e024d1a617a2620cd7ddbbff569a702c5a44ff4a8d395d072b7a90b7dcd6dd7f"
   variant: "server"
   archVariant: "v3"
-- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261129/ubuntu-26.04-server-cloudimg-arm64.img"
+- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261212/ubuntu-26.04-server-cloudimg-arm64.img"
   arch: "aarch64"
-  digest: "sha256:acb311a9343b123eab094ffd2bc21ba29dea96a39d40f24f0aff3feef1492a89"
+  digest: "sha256:7fd0f52ad740e2ab1b174b3019eded655ed9334a5815098eb0e8c0056b9ee950"
   variant: "server"
-- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261129/ubuntu-26.04-server-cloudimg-riscv64.img"
+- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261212/ubuntu-26.04-server-cloudimg-riscv64.img"
   arch: "riscv64"
-  digest: "sha256:d0acc31d62630250044bea82c7dd1b9277bd1e98a9db3e9236e65ca6f49d1df6"
+  digest: "sha256:70400666a6844defd5d185c01e722d32439974013623fc8f7227a43a4d5a3021"
   variant: "server"
-- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261129/ubuntu-26.04-server-cloudimg-armhf.img"
+- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261212/ubuntu-26.04-server-cloudimg-armhf.img"
   arch: "armv7l"
-  digest: "sha256:74aa0fdee5bf504b643b64b3d7904c3ebb2d6734f9f6db68eb2dc64ef3bb6eb3"
+  digest: "sha256:3b9e853511d43a3303f705f64e8a391dd068f877cb2820a08ac98f0d4f0690bc"
   variant: "server"
-- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261129/ubuntu-26.04-server-cloudimg-s390x.img"
+- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261212/ubuntu-26.04-server-cloudimg-s390x.img"
   arch: "s390x"
-  digest: "sha256:d0c9a974a8d53563ffa988b2ee6f0e6c4efe8a7a99b549c68f625dd8c2fade94"
+  digest: "sha256:471d13c3c2d2259350ad1ca6d8f105c1192efaeb60f542eccee17122843daf99"
   variant: "server"
-- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261129/ubuntu-26.04-server-cloudimg-ppc64el.img"
+- location: "https://cloud-images.ubuntu.com/releases/resolute/release-20261212/ubuntu-26.04-server-cloudimg-ppc64el.img"
   arch: "ppc64le"
-  digest: "sha256:b5c8e5cf867229492a34e44092ba5b52f8b304bc2135d7c6a1d0e06c06d5b326"
+  digest: "sha256:d68303ece553cd155f9f0d8c09087478146def6fb9189b335df3b82578423533"
   variant: "server"
 # Fallback to the latest release image.
 # Hint: run `limactl prune` to invalidate the cache
@@ -65,13 +65,13 @@ images:
   variant: "server"
 
 # Try to use release-yyyyMMdd minimal image if available.
-- location: "https://cloud-images.ubuntu.com/minimal/releases/resolute/release-20261206/ubuntu-26.04-minimal-cloudimg-amd64.img"
+- location: "https://cloud-images.ubuntu.com/minimal/releases/resolute/release-20261215/ubuntu-26.04-minimal-cloudimg-amd64.img"
   arch: "x86_64"
-  digest: "sha256:11e6cdb594cad62338f60439bca0d9d2814909597afda0bde36995239d6e0691"
+  digest: "sha256:6276f470cea9c21de7398fddc0bc4fece670cded8b054792a797e5f80586fd2b"
   variant: "minimal"
-- location: "https://cloud-images.ubuntu.com/minimal/releases/resolute/release-20261206/ubuntu-26.04-minimal-cloudimg-arm64.img"
+- location: "https://cloud-images.ubuntu.com/minimal/releases/resolute/release-20261215/ubuntu-26.04-minimal-cloudimg-arm64.img"
   arch: "aarch64"
-  digest: "sha256:2ad6ef5430ff0cd53fbd490e56e83294587412c9caae3310095b3a37fe7736c2"
+  digest: "sha256:a5c9c84c6b89a67016c83631a0007570cf47c8ad19c35721ec33c0b8a699a867"
   variant: "minimal"
 
 # Fallback minimal images
