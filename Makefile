@@ -62,7 +62,12 @@ endif
 
 PACKAGE := github.com/lima-vm/lima/v2
 
-VERSION ?= $(shell git describe --match 'v[0-9]*' --dirty='.m' --always --tags 2>/dev/null)
+# `git archive` replaces the placeholder in the VERSION file with the version, so that source archives
+# can be built without git. A git checkout still has the placeholder, which is ignored here.
+# The file takes precedence because an archive may be unpacked inside an unrelated git repo, where
+# `git describe` would return the version of that repo.
+ARCHIVE_VERSION := $(filter v%,$(shell cat VERSION 2>/dev/null))
+VERSION ?= $(or $(ARCHIVE_VERSION),$(shell git describe --match 'v[0-9]*' --dirty='.m' --always --tags 2>/dev/null))
 VERSION_TRIMMED := $(VERSION:v%=%)
 
 ifeq ($(VERSION),)
