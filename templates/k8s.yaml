@@ -261,7 +261,7 @@ param:
   # The k8s version can be either "stable" or "v1.xx.y"
   version: "stable"
   # The flannel version is either "latest" or "v0.xx.y"
-  flannelVersion: "v0.28.11"
+  flannelVersion: "v0.29.0"
   # The control plane to join, as printed by `kubeadm token create --print-join-command`:
   # url ("https://<ADDRESS>:6443"), token ("..."), discoveryTokenCaCertHash ("sha256:...")
   url: ""
