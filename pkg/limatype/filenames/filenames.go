@@ -16,6 +16,7 @@ const (
 	DisksDir        = "_disks"     // disks are stored here
 	NetworksDir     = "_networks"  // network log files are stored here
 	TemplatesDir    = "_templates" // user templates are stored here
+	USBIPDir        = "_usbip"     // host USB device locks are stored here
 )
 
 // Filenames used inside the ConfigDir
