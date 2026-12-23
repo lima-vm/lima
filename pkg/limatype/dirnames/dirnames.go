@@ -81,6 +81,15 @@ func LimaTemplatesDir() (string, error) {
 	return filepath.Join(limaDir, filenames.TemplatesDir), nil
 }
 
+// LimaUSBIPDir returns the path of the USB device locks directory, $LIMA_HOME/_usbip.
+func LimaUSBIPDir() (string, error) {
+	limaDir, err := LimaDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(limaDir, filenames.USBIPDir), nil
+}
+
 // InstanceDir returns the instance dir.
 // InstanceDir does not check whether the instance exists.
 func InstanceDir(name string) (string, error) {
