@@ -271,8 +271,8 @@ jobs:
       uses: $/.github/actions/windows_wsl2_setup
     - if: matrix.vm-type == 'qemu'
       uses: $/.github/actions/windows_qemu_install
-    # Only default.yaml has `base:`; wsl2.yaml and hcs.yaml do not.
-    - if: matrix.vm-type == 'qemu'
+    # default.yaml and hcs.yaml have `base:`; wsl2.yaml does not.
+    - if: matrix.vm-type != 'wsl2'
       uses: $/.github/actions/windows_plain_templates
     - uses: $/.github/actions/windows_plain_host
     # No QEMU on PATH here: limactl appends the default QEMU install dir to
