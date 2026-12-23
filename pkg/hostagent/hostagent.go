@@ -620,7 +620,9 @@ func (a *HostAgent) forwardGuestSockets(ctx context.Context, useSSHFwd bool) {
 		if rule.GuestSocket != "" {
 			local := hostAddress(rule, &guestagentapi.IPPort{})
 			if useSSHFwd || rule.Reverse {
-				_ = forwardSSH(ctx, a.sshConfig, sshAddress, sshPort, local, rule.GuestSocket, verbForward, rule.Reverse)
+				if err := forwardSSH(ctx, a.sshConfig, sshAddress, sshPort, local, rule.GuestSocket, verbForward, rule.Reverse); err != nil {
+					logrus.WithError(err).Warnf("failed to set up unix socket forwarding %s -> %s", rule.GuestSocket, local)
+				}
 			} else {
 				a.grpcPortForwarder.ForwardStatic(ctx, dialContext, "unix", local, rule.GuestSocket)
 			}
@@ -747,6 +749,14 @@ ln -sf "${SSH_AUTH_SOCK}" /run/host-services/ssh-auth.sock`
 
 	staticPortForwards := a.separateStaticPortForwards()
 	a.addStaticPortForwardsFromList(ctx, staticPortForwards)
+
+	if !hasGuestAgentDaemon && !a.driver.Info(ctx).Features.SkipSocketForwarding {
+		// Without a guest agent there is no gRPC tunnel, so all guestSocket rules go over SSH.
+		a.forwardGuestSockets(ctx, true)
+		a.cleanUp(func() error {
+			return a.cancelGuestSocketForwards(ctx, true)
+		})
+	}
 
 	if hasGuestAgentDaemon {
 		go a.watchGuestAgentEvents(ctx)
@@ -957,8 +967,9 @@ func (a *HostAgent) addStaticPortForwardsFromList(ctx context.Context, staticPor
 	}
 }
 
-// separateStaticPortForwards separates static port forwards from a.instConfig.PortForwards,
-// updates a.instConfig.PortForwards to contain only non-static port forwards,
+// separateStaticPortForwards separates static port forwards (excluding guestSocket rules,
+// which are handled by forwardGuestSockets) from a.instConfig.PortForwards,
+// updates a.instConfig.PortForwards to contain the remaining port forwards,
 // and returns the list of static port forwards.
 func (a *HostAgent) separateStaticPortForwards() []limatype.PortForward {
 	staticPortForwards := make([]limatype.PortForward, 0, len(a.instConfig.PortForwards))
@@ -966,7 +977,7 @@ func (a *HostAgent) separateStaticPortForwards() []limatype.PortForward {
 
 	for i := range len(a.instConfig.PortForwards) {
 		rule := a.instConfig.PortForwards[i]
-		if rule.Static {
+		if rule.Static && rule.GuestSocket == "" {
 			logrus.Debugf("Found static port forward: guest=%d host=%d", rule.GuestPort, rule.HostPort)
 			staticPortForwards = append(staticPortForwards, rule)
 		} else {
