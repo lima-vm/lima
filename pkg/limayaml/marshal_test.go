@@ -108,6 +108,7 @@ vmType: "vz"
 vmOpts:
   vz:
     diskImageFormat: null
+    memoryReclaim: null
     rosetta:
       enabled: null
       binfmt: null

@@ -38,3 +38,25 @@ base:
   kernel v6.3 and later should boot, as long as it is booted via GRUB.
   https://github.com/lima-vm/lima/issues/1577#issuecomment-1565625668
   The issue is fixed in macOS 13.5.
+
+### Memory reclaim
+
+| ⚡ Requirement | Lima >= 2.4 (built with the macOS SDK >= 27), macOS >= 27.0, Linux guest |
+|---------------|---------------------------------------------------------------------------|
+
+Lima automatically returns the memory that the guest has used and does not need anymore to macOS, using a memory balloon.
+No configuration is needed. The guest kernel needs the `virtio_balloon` driver.
+
+- The memory is reclaimed when it was free for 30 seconds. The page cache of the guest is not reclaimed.
+  25% of the memory (minimum: 256MiB) is left free for the guest, so nothing may be reclaimed from very small guests.
+- The guest gets all the memory back in a few seconds when half of that is used.
+- macOS discards the reclaimed memory when it needs memory for something else.
+  Until then, the memory is still shown as the memory of the VM (e.g., in Activity Monitor).
+
+To disable this:
+
+```yaml
+vmOpts:
+  vz:
+    memoryReclaim: false
+```

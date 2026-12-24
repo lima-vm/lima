@@ -215,6 +215,10 @@ func fillConfig(cfg *limatype.LimaYAML) error {
 		}
 	}
 
+	if vzOpts.MemoryReclaim == nil {
+		vzOpts.MemoryReclaim = new(true)
+	}
+
 	var opts any
 	if err := limayaml.Convert(vzOpts, &opts, ""); err != nil {
 		logrus.WithError(err).Warnf("Couldn't convert %+v", vzOpts)

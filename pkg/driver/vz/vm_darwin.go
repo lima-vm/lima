@@ -50,6 +50,9 @@ type virtualMachineWrapper struct {
 	*vz.VirtualMachine
 	mu      sync.Mutex
 	stopped bool
+
+	// balloon is kept while the VM is running. It is nil when not supported.
+	balloon *memoryBalloon
 }
 
 // retainedFileDescriptors holds descriptors that Virtualization.framework keeps
@@ -123,7 +126,7 @@ func startVM(ctx context.Context, inst *limatype.Instance, sshLocalPort int, onV
 	}
 
 	retainedFDs := newRetainedFileDescriptors()
-	machine, err := createVM(ctx, inst, retainedFDs)
+	machine, balloon, err := createVM(ctx, inst, retainedFDs)
 	if err != nil {
 		retainedFDs.CloseAll()
 		return nil, nil, nil, err
@@ -145,7 +148,7 @@ func startVM(ctx context.Context, inst *limatype.Instance, sshLocalPort int, onV
 		return nil, nil, nil, err
 	}
 
-	wrapper := &virtualMachineWrapper{VirtualMachine: machine, stopped: false}
+	wrapper := &virtualMachineWrapper{VirtualMachine: machine, stopped: false, balloon: balloon}
 	signals := newStartSignals()
 
 	go func() {
@@ -295,50 +298,56 @@ func startUsernet(ctx context.Context, inst *limatype.Instance) (*usernet.Client
 	return usernet.NewClient(endpointSock, subnetIP), cancel, err
 }
 
-func createVM(ctx context.Context, inst *limatype.Instance, retainedFDs *retainedFileDescriptors) (*vz.VirtualMachine, error) {
+func createVM(ctx context.Context, inst *limatype.Instance, retainedFDs *retainedFileDescriptors) (*vz.VirtualMachine, *memoryBalloon, error) {
 	vmConfig, err := createInitialConfig(inst)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if err = attachPlatformConfig(inst, vmConfig); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if err = attachSerialPort(inst, vmConfig); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if err = attachNetwork(ctx, inst, vmConfig, retainedFDs); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if err = attachDisks(ctx, inst, vmConfig, retainedFDs); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if err = attachDisplay(inst, vmConfig); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if err = attachFolderMounts(inst, vmConfig); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if err = attachAudio(inst, vmConfig); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if err = attachOtherDevices(inst, vmConfig); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+
+	balloon, err := attachMemoryBalloon(inst, vmConfig)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	validated, err := vmConfig.Validate()
 	if !validated || err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	return vz.NewVirtualMachine(vmConfig)
+	machine, err := vz.NewVirtualMachine(vmConfig)
+	return machine, balloon, err
 }
 
 // createVMForMacInstaller is similar to createVM but only used for VZMacOSInstaller.
@@ -371,6 +380,10 @@ func createVMForMacInstaller(_ context.Context, inst *limatype.Instance) (*vz.Vi
 	}
 
 	if err = attachOtherDevices(inst, vmConfig); err != nil {
+		return nil, err
+	}
+
+	if err = attachTraditionalMemoryBalloon(vmConfig); err != nil {
 		return nil, err
 	}
 
@@ -931,14 +944,6 @@ func attachOtherDevices(inst *limatype.Instance, vmConfig *vz.VirtualMachineConf
 		entropyConfig,
 	})
 
-	configuration, err := vz.NewVirtioTraditionalMemoryBalloonDeviceConfiguration()
-	if err != nil {
-		return err
-	}
-	vmConfig.SetMemoryBalloonDevicesVirtualMachineConfiguration([]vz.MemoryBalloonDeviceConfiguration{
-		configuration,
-	})
-
 	deviceConfiguration, err := vz.NewVirtioSocketDeviceConfiguration()
 	vmConfig.SetSocketDevicesVirtualMachineConfiguration([]vz.SocketDeviceConfiguration{
 		deviceConfiguration,
@@ -1100,5 +1105,39 @@ func ensureIPSW(instDir string) error {
 	if err := os.Link(ipswBase, ipsw); err != nil {
 		return fmt.Errorf("failed to create hard link from %#q to %#q: %w", ipswBase, ipsw, err)
 	}
+	return nil
+}
+
+// attachMemoryBalloon returns nil when memoryBalloon is not supported.
+func attachMemoryBalloon(inst *limatype.Instance, vmConfig *vz.VirtualMachineConfiguration) (*memoryBalloon, error) {
+	supported, err := memoryBalloonSupported(inst.Config)
+	if err != nil {
+		return nil, err
+	}
+	if !supported {
+		return nil, attachTraditionalMemoryBalloon(vmConfig)
+	}
+	memory, err := units.RAMInBytes(*inst.Config.Memory)
+	if err != nil {
+		return nil, err
+	}
+	balloon, config, err := newMemoryBalloon(memory)
+	if err != nil {
+		// This happens when Lima was built with the SDK of macOS 26 or older. The VM works without the device.
+		logrus.WithError(err).Info("The unused memory of the guest will not be reclaimed automatically")
+		return nil, attachTraditionalMemoryBalloon(vmConfig)
+	}
+	return balloon, vz.WithCustomVirtioDevices(config)(vmConfig)
+}
+
+// attachTraditionalMemoryBalloon attaches the memory balloon of Virtualization.framework.
+func attachTraditionalMemoryBalloon(vmConfig *vz.VirtualMachineConfiguration) error {
+	configuration, err := vz.NewVirtioTraditionalMemoryBalloonDeviceConfiguration()
+	if err != nil {
+		return err
+	}
+	vmConfig.SetMemoryBalloonDevicesVirtualMachineConfiguration([]vz.MemoryBalloonDeviceConfiguration{
+		configuration,
+	})
 	return nil
 }
