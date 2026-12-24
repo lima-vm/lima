@@ -666,7 +666,7 @@ func (a *HostAgent) startHostAgentRoutines(ctx context.Context) error {
 		return nil
 	})
 	var errs []error
-	hasGuestAgentDaemon := !*a.instConfig.Plain && *a.instConfig.OS == limatype.LINUX
+	hasGuestAgentDaemon := !*a.instConfig.Plain && (*a.instConfig.OS == limatype.LINUX || *a.instConfig.OS == limatype.DARWIN)
 	essentialReqs := a.essentialRequirements()
 	optionalReqs := a.optionalRequirements()
 	finalReqs := a.finalRequirements()
@@ -751,7 +751,8 @@ ln -sf "${SSH_AUTH_SOCK}" /run/host-services/ssh-auth.sock`
 	if hasGuestAgentDaemon {
 		go a.watchGuestAgentEvents(ctx)
 		go a.startTimeSync(ctx)
-		if a.showProgress {
+		// macOS guests do not have cloud-init
+		if a.showProgress && *a.instConfig.OS == limatype.LINUX {
 			cloudInitDone := make(chan struct{})
 			go func() {
 				timeoutCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)

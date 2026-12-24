@@ -12,9 +12,16 @@
 # 3. Send a message from the host to the forwarded address. It must arrive at
 #    the guest listener verbatim (or, for ignored listeners, must not arrive).
 #
-# The port forwarder is agnostic to the guest template, so this file only runs
-# with the default template. Its behavior does depend on the host OS though,
-# so it should be run on every supported host platform.
+# The port forwarder is agnostic to the Linux guest template, so CI only runs
+# this file with the default template. Its behavior does depend on the host OS
+# though, so it should be run on every supported host platform.
+#
+# macOS guests use another implementation of the guest agent. They cannot run in
+# CI, as GitHub's Apple silicon runners do not support nested virtualization. To
+# run the tests locally (needs to download an IPSW, about 25 GB):
+#
+#   LIMA_BATS_PORT_FORWARDING_BASE_TEMPLATE=template:macos LIMACTL_CREATE_ARGS="--timeout=60m" \
+#     ./hack/bats/lib/bats-core/bin/bats ./hack/bats/tests/port-forwarding.bats
 #
 # Host requirements: socat and jq.
 
@@ -155,11 +162,15 @@ local_setup_file() {
         limactl start --yes --name "$NAME" ${LIMACTL_CREATE_ARGS:-} "$template" 3>&- 4>&-
     fi
 
-    # The listeners for the tests run inside the guest, but the guest image may
-    # not include socat.
-    install_socat_in_guest
-    # Kill listeners left over from a previous run (only relevant with LIMA_BATS_REUSE_INSTANCE).
-    limactl shell "$NAME" -- sh -c 'sudo pkill -x socat; rm -f /tmp/port-forwarding.*.out; true'
+    if [[ $(guest_os) == Darwin ]]; then
+        prepare_macos_guest
+    else
+        # The listeners for the tests run inside the guest, but the guest image may
+        # not include socat.
+        install_socat_in_guest
+        # Kill listeners left over from a previous run (only relevant with LIMA_BATS_REUSE_INSTANCE).
+        limactl shell "$NAME" -- sh -c 'sudo pkill -x socat; rm -f /tmp/port-forwarding.*.out; true'
+    fi
     # The guestagent polls every 3s and only reports the difference between two
     # snapshots, so a port closed here and rebound by the first test within the
     # same tick produces no event at all. Wait out a full tick before starting.
@@ -229,6 +240,29 @@ install_socat_in_guest() {
         fi'
 }
 
+# macOS has no package manager to install socat with, but it includes Perl.
+# sudo needs the password on macOS guests.
+prepare_macos_guest() {
+    limactl shell "$NAME" -- sh -c 'cat >/tmp/port-forwarding-listen.pl' <<'PERL'
+# Equivalent of `socat -u TCP-LISTEN:$port,bind=$addr STDOUT`
+use IO::Socket::IP;
+my ($addr, $port) = @ARGV;
+my $s = IO::Socket::IP->new(LocalHost => $addr, LocalPort => $port, Proto => 'tcp',
+    Listen => 5, ReuseAddr => 1, V6Only => 0) or die $@;
+my $c = $s->accept or die $!;
+close $s;
+$| = 1;
+print while <$c>;
+PERL
+    # Unlike Linux, macOS only assigns 127.0.0.1 to the loopback interface, not 127.0.0.0/8.
+    limactl shell "$NAME" -- sh -c '
+        sudo -S -p "" sh -c "
+            pkill -f [p]ort-forwarding-listen.pl
+            rm -f /tmp/port-forwarding.*.out
+            ifconfig lo0 alias 127.0.0.2 && ifconfig lo0 alias 127.0.0.3
+        " <~/password'
+}
+
 # Returns the IPv4 address of the host LAN interface.
 host_lan_ip() {
     local cache=$BATS_FILE_TMPDIR/host_lan_ip ip=""
@@ -269,6 +303,14 @@ vm_type() {
     cat "$cache"
 }
 
+guest_os() {
+    local cache=$BATS_FILE_TMPDIR/guest_os
+    if [[ ! -s $cache ]]; then
+        limactl list --format '{{.Config.OS}}' "$NAME" >"$cache"
+    fi
+    cat "$cache"
+}
+
 skip_if_wsl2() {
     if [[ $(vm_type) == wsl2 ]]; then
         skip "$1"
@@ -303,12 +345,22 @@ guest_outfile() {
 }
 
 # Start a listener inside the guest that writes everything it receives to a
-# file. socat exits after the first connection is closed. Ports below 1024
-# require root to bind.
+# file. The listener exits after the first connection is closed. Ports below
+# 1024 require root to bind.
 start_listener_in_guest() {
     local ip=$1 port=$2 proto=TCP sudo=""
     [[ $ip == *:* ]] && proto=TCP6
     ((port < 1024)) && sudo=sudo
+    if [[ $(guest_os) == Darwin ]]; then
+        local stdin=/dev/null
+        if [[ -n $sudo ]]; then
+            sudo="sudo -S -p ''"
+            stdin="\$HOME/password"
+        fi
+        limactl shell "$NAME" -- sh -c \
+            "nohup $sudo perl /tmp/port-forwarding-listen.pl $ip $port >$(guest_outfile "$port") 2>/dev/null <$stdin &"
+        return
+    fi
     limactl shell "$NAME" -- sh -c \
         "nohup $sudo socat -u $proto-LISTEN:$port,bind=$ip STDOUT >$(guest_outfile "$port") 2>/dev/null </dev/null &"
 }
