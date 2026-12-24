@@ -64,37 +64,52 @@ static int isOpenLeaf(io_object_t media) {
     return ret;
 }
 
+// A registry change under a walk ends it early and makes the iterator invalid, so walk again this many times.
+enum { walkTries = 5 };
+
 // A leaf IOMedia below svc with a client, such as a mounted volume. An error counts as yes.
 int hasOpenMedia(io_service_t svc) {
     io_iterator_t iter;
     if (IORegistryEntryCreateIterator(svc, kIOServicePlane, kIORegistryIterateRecursively, &iter) != KERN_SUCCESS) return 1;
-    int found = 0;
-    for (io_object_t o; !found && (o = IOIteratorNext(iter)); IOObjectRelease(o)) {
-        found = IOObjectConformsTo(o, "IOMedia") && isOpenLeaf(o);
+    int found = 0, valid = 0;
+    for (int i = 0; !found && !valid && i < walkTries; i++) {
+        IOIteratorReset(iter);
+        for (io_object_t o; !found && (o = IOIteratorNext(iter)); IOObjectRelease(o)) {
+            found = IOObjectConformsTo(o, "IOMedia") && isOpenLeaf(o);
+        }
+        valid = IOIteratorIsValid(iter);
     }
     IOObjectRelease(iter);
-    return found;
+    return found || !valid;
 }
 
 // Writes the BSD names of the whole-disk IOMedia below svc into buf, separated by spaces.
 // With mountedOnly, disks with nothing mounted are left out, so that a failed import does not mount them.
-void usbDisks(io_service_t svc, bool mountedOnly, char *buf, size_t len) {
+// Returns 0 if the registry kept changing, and the list may then miss a disk.
+int usbDisks(io_service_t svc, bool mountedOnly, char *buf, size_t len) {
     buf[0] = 0;
     io_iterator_t iter;
-    if (IORegistryEntryCreateIterator(svc, kIOServicePlane, kIORegistryIterateRecursively, &iter) != KERN_SUCCESS) return;
-    for (io_object_t o; (o = IOIteratorNext(iter)); IOObjectRelease(o)) {
-        if (!IOObjectConformsTo(o, "IOMedia")) continue;
-        CFTypeRef whole = regProp(o, "Whole"), name = regProp(o, "BSD Name");
-        // A disk without a partition map is its own leaf.
-        if (whole == kCFBooleanTrue && name && CFGetTypeID(name) == CFStringGetTypeID() && (!mountedOnly || isOpenLeaf(o) || hasOpenMedia(o))) {
-            if (buf[0]) strlcat(buf, " ", len);
-            size_t n = strlen(buf);
-            CFStringGetCString(name, buf + n, len - n, kCFStringEncodingUTF8);
+    if (IORegistryEntryCreateIterator(svc, kIOServicePlane, kIORegistryIterateRecursively, &iter) != KERN_SUCCESS) return 0;
+    int valid = 0;
+    for (int i = 0; !valid && i < walkTries; i++) {
+        buf[0] = 0;
+        IOIteratorReset(iter);
+        for (io_object_t o; (o = IOIteratorNext(iter)); IOObjectRelease(o)) {
+            if (!IOObjectConformsTo(o, "IOMedia")) continue;
+            CFTypeRef whole = regProp(o, "Whole"), name = regProp(o, "BSD Name");
+            // A disk without a partition map is its own leaf.
+            if (whole == kCFBooleanTrue && name && CFGetTypeID(name) == CFStringGetTypeID() && (!mountedOnly || isOpenLeaf(o) || hasOpenMedia(o))) {
+                if (buf[0]) strlcat(buf, " ", len);
+                size_t n = strlen(buf);
+                CFStringGetCString(name, buf + n, len - n, kCFStringEncodingUTF8);
+            }
+            if (whole) CFRelease(whole);
+            if (name) CFRelease(name);
         }
-        if (whole) CFRelease(whole);
-        if (name) CFRelease(name);
+        valid = IOIteratorIsValid(iter);
     }
     IOObjectRelease(iter);
+    return valid;
 }
 
 // The registry entry of the one port at locationID, and how many devices were connected to it so far.

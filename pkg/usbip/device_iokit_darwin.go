@@ -171,7 +171,9 @@ func list(services func() ([]C.io_service_t, error), read func(C.io_service_t) (
 // usbDisks lists the disks of a device: all of them, or only those with a mounted volume.
 func usbDisks(svc C.io_service_t, mountedOnly bool) []string {
 	var buf [256]C.char
-	C.usbDisks(svc, C.bool(mountedOnly), &buf[0], C.size_t(len(buf)))
+	if C.usbDisks(svc, C.bool(mountedOnly), &buf[0], C.size_t(len(buf))) == 0 {
+		logrus.Warn("usbip: the disks of a usb device could not be listed in full")
+	}
 	return strings.Fields(C.GoString(&buf[0]))
 }
 
