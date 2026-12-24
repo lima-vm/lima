@@ -63,6 +63,13 @@ run_boot_scripts() {
 				WARNING "Failed to execute $f"
 				CODE=1
 			fi
+			# The reboot is asynchronous, and on Alpine it does not even begin until
+			# this script exits. Running the remaining scripts would let the host agent
+			# connect to a guest agent that is about to go away.
+			if [ -e "${LIMA_REBOOT_REQUIRED}" ]; then
+				INFO "Skipping the remaining scripts because $f requested a reboot"
+				exit "$CODE"
+			fi
 		done
 	fi
 }
