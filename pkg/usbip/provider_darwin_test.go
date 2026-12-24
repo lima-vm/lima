@@ -97,16 +97,19 @@ func TestSlowUnmountStillGetsReply(t *testing.T) {
 func TestFailedOpenRemountsDisks(t *testing.T) {
 	all := []string{"unmountDisk disk4", "unmountDisk disk5", "mountDisk disk4", "mountDisk disk5"}
 	for name, tc := range map[string]struct {
-		unmount    time.Duration // how long diskutil needs for disk5
-		unmountErr error
-		openErr    []error
-		want       []string
-		took       time.Duration
+		stop           bool          // the VM stops during the unmount of disk5
+		unmount, mount time.Duration // how long diskutil needs for disk5 and disk4
+		unmountErr     error
+		openErr        []error
+		want           []string
+		took           time.Duration
 	}{
 		"unmount refused": {unmountErr: errors.New("busy"), want: all},
 		// Killed, so macOS may still be unmounting disk5.
-		"unmount hangs": {unmount: time.Hour, want: all[:3], took: time.Minute},
-		"open fails":    {openErr: []error{errors.New("no interface")}, want: all},
+		"unmount hangs":       {unmount: time.Hour, want: all[:3], took: time.Minute},
+		"stop, unmount hangs": {stop: true, unmount: time.Hour, want: all[:3], took: stopUnmountWait},
+		"stop, mount hangs":   {stop: true, mount: time.Hour, want: all, took: handBackRemountWait},
+		"open fails":          {openErr: []error{errors.New("no interface")}, want: all},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -116,8 +119,11 @@ func TestFailedOpenRemountsDisks(t *testing.T) {
 				diskutil = func(ctx context.Context, verb, disk string) ([]byte, error) {
 					call := verb + " " + disk
 					calls = append(calls, call)
+					if call == "unmountDisk disk5" && tc.stop {
+						p.HandBack()
+					}
 					select {
-					case <-time.After(map[string]time.Duration{"unmountDisk disk5": tc.unmount}[call]):
+					case <-time.After(map[string]time.Duration{"unmountDisk disk5": tc.unmount, "mountDisk disk4": tc.mount}[call]):
 					case <-ctx.Done():
 						return nil, ctx.Err()
 					}

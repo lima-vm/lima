@@ -10,10 +10,10 @@ package usbip
 import "C"
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -30,7 +30,9 @@ type HostProvider struct {
 	// Read-locked while a device is handed back, for up to reenumerateWait. Meanwhile it is missing or its grant
 	// is outdated, and a booting guest asks only once, so Devices takes the write lock.
 	handBacks sync.RWMutex
-	ended     atomic.Bool // the VM stops, so no grant is needed again
+	// Done once the VM stops: no grant is needed again, and no device is opened.
+	stop     context.Context
+	handBack context.CancelFunc
 
 	// Replaced by the fake backend.
 	services func() ([]C.io_service_t, error)
@@ -43,8 +45,9 @@ type HostProvider struct {
 var _ Provider = (*HostProvider)(nil)
 
 func NewProvider(instDir string) *HostProvider {
+	stop, handBack := context.WithCancel(context.Background())
 	return &HostProvider{
-		instDir:  instDir,
+		instDir: instDir, stop: stop, handBack: handBack,
 		services: usbServices, info: readInfo, disks: usbDisks, conn: readPortConn, open: openService,
 	}
 }
@@ -64,6 +67,10 @@ func (p *HostProvider) Devices() ([]DeviceInfo, error) {
 }
 
 func (p *HostProvider) Open(busid string) (Device, error) {
+	// An import that waited for the session it replaces gets here after the stop.
+	if p.stop.Err() != nil {
+		return nil, errStopped
+	}
 	svcs, err := p.services()
 	if err != nil {
 		return nil, err
@@ -85,13 +92,13 @@ func (p *HostProvider) Open(busid string) (Device, error) {
 			return nil, err
 		}
 		disks := p.disks(svc, true)
-		if err := unmountDisks(disks, busid); err != nil {
+		if err := unmountDisks(p.stop, disks, busid); err != nil {
 			_ = lock.Close()
 			return nil, err
 		}
 		g, err := p.open(svc, info)
 		if err != nil {
-			remountDisks(disks, busid, remountWait)
+			remountDisks(p.stop, disks, busid, remountWait)
 			_ = lock.Close()
 			return nil, err
 		}
@@ -110,7 +117,7 @@ func (p *HostProvider) Open(busid string) (Device, error) {
 				// device may have their names.
 				if !back {
 					left := p.disks(g.service, false)
-					remountDisks(slices.DeleteFunc(disks, func(d string) bool { return !slices.Contains(left, d) }),
+					remountDisks(p.stop, slices.DeleteFunc(disks, func(d string) bool { return !slices.Contains(left, d) }),
 						busid, handBackRemountWait)
 				}
 			},
@@ -135,9 +142,10 @@ func (p *HostProvider) Reuse(dev Device) bool {
 	return g.reopenLocked() && !g.mounted()
 }
 
-// HandBack says that the VM stops. From here on, a session that ends does not wait for its device to come back.
+// HandBack says that the VM stops. From here on, a session that ends does not wait for its device to come back,
+// and Open ends: it mounts again what it unmounted.
 func (p *HostProvider) HandBack() {
-	p.ended.Store(true)
+	p.handBack()
 }
 
 // moveGrant waits for the re-enumerated device and points its runtime grant at the new registry entry.
@@ -148,7 +156,7 @@ func (p *HostProvider) HandBack() {
 func (p *HostProvider) moveGrant(old DeviceInfo, conn portConn) {
 	for deadline := time.Now().Add(reenumerateWait); time.Now().Before(deadline); time.Sleep(abortRetry) {
 		// The grants end with the VM, and with many devices the waits would outlast the stop.
-		if p.ended.Load() {
+		if p.stop.Err() != nil {
 			return
 		}
 		// An error leaves hosts empty, so the next round tries again.
