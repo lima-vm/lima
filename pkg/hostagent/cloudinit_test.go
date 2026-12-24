@@ -6,11 +6,14 @@ package hostagent
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
 
 	"gotest.tools/v3/assert"
+	"gotest.tools/v3/assert/cmp"
 
 	"github.com/lima-vm/lima/v2/pkg/hostagent/events"
 )
@@ -33,4 +36,23 @@ func TestEmitCloudInitProgressEventStripsControlChars(t *testing.T) {
 	}
 	assert.Equal(t, got, "starting[2Kspoofed line")
 	assert.Assert(t, !strings.ContainsRune(got, '\x1b'))
+}
+
+func TestEmitEventDoesNotRepeatOneShotFields(t *testing.T) {
+	var buf bytes.Buffer
+	a := &HostAgent{eventEnc: json.NewEncoder(&buf)}
+	a.emitCloudInitProgressEvent(t.Context(), &events.CloudInitProgress{LogLine: "line"})
+	a.emitVsockEvent(t.Context(), &events.VsockEvent{Type: events.VsockEventStarted})
+	a.emitPortForwardEvent(t.Context(), &events.PortForwardEvent{Type: events.PortForwardEventForwarding, Protocol: "tcp"})
+	a.emitRequirementProgress(t.Context(), &events.RequirementProgress{Step: 1, Total: 1})
+	a.emitCloudInitProgressEvent(t.Context(), &events.CloudInitProgress{Completed: true})
+
+	dec := json.NewDecoder(&buf)
+	for _, field := range []string{"cloudInitProgress", "vsock", "portForward", "requirementProgress", "cloudInitProgress"} {
+		var ev struct {
+			Status map[string]json.RawMessage `json:"status"`
+		}
+		assert.NilError(t, dec.Decode(&ev))
+		assert.Check(t, cmp.DeepEqual(slices.Sorted(maps.Keys(ev.Status)), []string{field}), "fields of the %s event", field)
+	}
 }

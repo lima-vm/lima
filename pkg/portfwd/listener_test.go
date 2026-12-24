@@ -43,7 +43,7 @@ func TestForwardUDPDuplicateKeepsListener(t *testing.T) {
 	guestAddress := "127.0.0.1:60000"
 	k := key("udp", hostAddress, guestAddress)
 
-	p := NewClosableListener()
+	p := NewClosableListener(nil)
 	defer p.Close()
 
 	dialContext := func(_ context.Context, _, _ string) (net.Conn, error) {

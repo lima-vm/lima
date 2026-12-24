@@ -337,17 +337,6 @@ send_from_host() {
     socat -u - "$dest" <<<"$message"
 }
 
-# retry COUNT CMD [ARGS...]: retry a command with a 1 second pause until it succeeds.
-retry() {
-    local count=$1 i
-    shift
-    for ((i = 1; i < count; i++)); do
-        if "$@"; then return 0; fi
-        sleep 1
-    done
-    "$@"
-}
-
 read_guest_outfile() {
     # The guest path must be embedded in the command string: a bare /tmp/... argument
     # would be rewritten to C:/msys64/tmp/... by MSYS2 path conversion on Windows hosts.
@@ -391,9 +380,7 @@ assert_forwarded() {
     event=$(wait_for_port_forwarding_event forwarding "$guest_addr")
     assert_equal "$(jq -r .hostAddr <<<"$event")" "$host_addr"
 
-    # The "forwarding" event is emitted just before the hostagent binds the
-    # host address, so the first connection attempt may be too early.
-    retry 5 send_from_host "$message" "$(tcp_dest "$host_ip" "$host_port")"
+    send_from_host "$message" "$(tcp_dest "$host_ip" "$host_port")"
     assert_guest_received "$guest_port" "$message"
 }
 
@@ -426,7 +413,7 @@ assert_forwarded_to_socket() {
     event=$(wait_for_port_forwarding_event forwarding "$guest_addr")
     assert_equal "$(jq -r .hostAddr <<<"$event")" "$socket_path"
 
-    retry 5 send_from_host "$message" "UNIX-CONNECT:$socket_path"
+    send_from_host "$message" "UNIX-CONNECT:$socket_path"
     assert_guest_received "$guest_port" "$message"
 }
 
