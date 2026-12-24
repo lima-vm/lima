@@ -19,9 +19,8 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-// A hand-back takes up to this long, or twice that if Devices waits for another one in front of it.
-// Revoke waits for it, so it must stay well below revokeWait.
-// Without a re-enumeration, handBackRemountWait applies instead.
+// A hand-back takes up to this long, after as long again if Devices waits for another one in front of it.
+// Without a re-enumeration, it takes handBackRemountWait instead. Revoke waits for all of it, so revokeWait counts it.
 var reenumerateWait = 2 * time.Second
 
 // HostProvider serves the host devices that the allowlist of one instance permits.

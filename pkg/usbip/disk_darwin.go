@@ -47,8 +47,7 @@ func unmountDisks(disks []string, busid string) error {
 const (
 	// For a refused import.
 	remountWait = 10 * time.Second
-	// For a hand-back. Revoke waits for it, after up to 1 s for the Gone poll and 4 s for the drain,
-	// so the sum must stay below revokeWait.
+	// For a hand-back. Revoke waits for it, so revokeWait counts it.
 	handBackRemountWait = 4 * time.Second
 )
 

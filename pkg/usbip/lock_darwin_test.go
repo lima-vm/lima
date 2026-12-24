@@ -119,8 +119,9 @@ func TestRevokeLeavesOtherHolder(t *testing.T) {
 
 func TestRevokeWaitIsBounded(t *testing.T) {
 	t.Setenv("LIMA_HOME", t.TempDir())
+	old := revokeWait
+	t.Cleanup(func() { revokeWait = old })
 	revokeWait = 100 * time.Millisecond
-	t.Cleanup(func() { revokeWait = 10 * time.Second })
 	f, err := lockBusid(testBusid, "vm1")
 	assert.NilError(t, err)
 	defer f.Close()

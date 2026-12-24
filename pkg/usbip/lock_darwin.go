@@ -17,7 +17,10 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/lockutil"
 )
 
-var revokeWait = 10 * time.Second
+// A revoked session ends within 1 s for the Gone poll and 5 s for a control request that cannot be aborted, which
+// outlasts the drain of 2 * drainMax. Its hand-back then waits up to reenumerateWait for another one, and takes up
+// to handBackRemountWait: 12 s in all.
+var revokeWait = 15 * time.Second
 
 func lockPath(busid string) (string, error) {
 	dir, err := dirnames.LimaUSBIPDir()
