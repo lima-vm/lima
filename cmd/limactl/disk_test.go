@@ -4,11 +4,14 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"gotest.tools/v3/assert"
@@ -212,4 +215,35 @@ func newTestDiskUnlockCommand(t *testing.T) *cobra.Command {
 	cmd := &cobra.Command{}
 	cmd.SetContext(t.Context())
 	return cmd
+}
+
+func TestDiskListActionDates(t *testing.T) {
+	limaHome := t.TempDir()
+	t.Setenv("LIMA_HOME", limaHome)
+
+	diskDir := createTestDisk(t, "disk1", "")
+	dataDisk := filepath.Join(diskDir, filenames.DataDisk)
+	modTime := time.Now().Add(-3 * 24 * time.Hour).UTC().Truncate(time.Second)
+	assert.NilError(t, os.Chtimes(dataDisk, modTime, modTime))
+
+	var tableBuf bytes.Buffer
+	tableCmd := newDiskListCommand()
+	tableCmd.SetOut(&tableBuf)
+	tableCmd.SetContext(t.Context())
+	assert.NilError(t, diskListAction(tableCmd, nil))
+	tableOut := tableBuf.String()
+	assert.Assert(t, strings.Contains(tableOut, "CREATED"), tableOut)
+	assert.Assert(t, strings.Contains(tableOut, "MODIFIED"), tableOut)
+	assert.Assert(t, strings.Contains(tableOut, "3 days ago"), tableOut)
+
+	var jsonBuf bytes.Buffer
+	jsonCmd := newDiskListCommand()
+	jsonCmd.SetOut(&jsonBuf)
+	jsonCmd.SetContext(t.Context())
+	assert.NilError(t, jsonCmd.Flags().Set("json", "true"))
+	assert.NilError(t, diskListAction(jsonCmd, nil))
+	var got store.Disk
+	assert.NilError(t, json.Unmarshal(jsonBuf.Bytes(), &got))
+	assert.Assert(t, got.Modified != nil)
+	assert.Assert(t, got.Modified.Equal(modTime))
 }

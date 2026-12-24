@@ -12,12 +12,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/docker/go-units"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"github.com/lima-vm/lima/v2/pkg/store"
 )
 
 // instancesView is the view for managing the instances.
@@ -40,14 +42,36 @@ func (v *instancesView) load(ctx context.Context) (func(), error) {
 	return func() { v.insts = insts }, nil
 }
 
-func (*instancesView) header() string { return fmtHeader() }
+func (v *instancesView) header() string { return v.headerForWidth(0) }
 
-func (v *instancesView) rows() []string {
+func (v *instancesView) headerForWidth(width int) string {
+	showCreated, showModified := v.columnsForWidth(width)
+	return fmtHeaderFor(showCreated, showModified)
+}
+
+func (v *instancesView) rows() []string { return v.rowsForWidth(0) }
+
+func (v *instancesView) rowsForWidth(width int) []string {
+	showCreated, showModified := v.columnsForWidth(width)
 	rows := make([]string, len(v.insts))
 	for i, in := range v.insts {
-		rows[i] = fmtInst(in)
+		rows[i] = fmtInstFor(in, showCreated, showModified)
 	}
 	return rows
+}
+
+func (v *instancesView) columnsForWidth(width int) (showCreated, showModified bool) {
+	return selectDateColumns(width, func(showCreated, showModified bool) int {
+		maxW := len(fmtHeaderFor(showCreated, showModified))
+		for _, in := range v.insts {
+			w := statusIconWidth + len(fmtInstFields(in, showCreated, showModified))
+			if in.Protected {
+				w += len(" [PROTECTED]")
+			}
+			maxW = max(maxW, w)
+		}
+		return maxW
+	})
 }
 
 func (v *instancesView) rowKey(i int) string { return v.insts[i].Name }
@@ -168,6 +192,13 @@ func (v *instancesView) instanceActions(in *limatype.Instance) []action {
 	}
 }
 
+func fmtConcreteTime(t *time.Time) string {
+	if t == nil || t.IsZero() {
+		return "-"
+	}
+	return t.Format(time.RFC3339)
+}
+
 func (v *instancesView) showInfo(in *limatype.Instance) {
 	prot := "No"
 	if in.Protected {
@@ -184,7 +215,9 @@ Disk:         %s
 SSH Port:     %d
 SSH Address:  %s
 Protected:    %s
-Lima Version: %s`, statusTag(in.Status), tview.Escape(in.Hostname), in.VMType, in.Arch, in.CPUs, units.BytesSize(float64(in.Memory)), units.BytesSize(float64(in.Disk)), in.SSHLocalPort, tview.Escape(in.SSHAddress), prot, tview.Escape(in.LimaVersion))
+Lima Version: %s
+Created:      %s
+Modified:     %s`, statusTag(in.Status), tview.Escape(in.Hostname), in.VMType, in.Arch, in.CPUs, units.BytesSize(float64(in.Memory)), units.BytesSize(float64(in.Disk)), in.SSHLocalPort, tview.Escape(in.SSHAddress), prot, tview.Escape(in.LimaVersion), fmtConcreteTime(in.Created), fmtConcreteTime(in.Modified))
 
 	if len(in.Errors) > 0 {
 		b.WriteString("\n\nErrors:\n")
@@ -214,32 +247,46 @@ func (v *instancesView) showPorts(in *limatype.Instance) {
 }
 
 const (
+	rowFormatCompact = "%-16s  %-10s  %-8s  %-4s  %-8s  %s"
+	rowFormatCreated = "%-16s  %-10s  %-8s  %-4s  %-8s  %-8s  %s"
 	// rowFormat lays out the columns of a menu row: NAME, STATUS, ARCH, CPUS,
-	// MEMORY and VMTYPE. fmtHeader uses the same format, so that the column
-	// titles stay aligned with the values.
-	rowFormat = "%-16s  %-10s  %-8s  %-4s  %-8s  %s"
+	// MEMORY, VMTYPE, CREATED and MODIFIED. fmtHeader uses the same format, so
+	// that the column titles stay aligned with the values.
+	rowFormat = "%-16s  %-10s  %-8s  %-4s  %-8s  %-8s  %-22s  %s"
 
 	// statusIconWidth is the display width of the status icon plus the two
 	// spaces after it. The header is indented by the same amount.
 	statusIconWidth = 3
 )
 
-func fmtHeader() string {
-	return strings.Repeat(" ", statusIconWidth) +
-		fmt.Sprintf(rowFormat, "NAME", "STATUS", "ARCH", "CPUS", "MEMORY", "VMTYPE")
+func selectDateColumns(width int, maxWidthFn func(showCreated, showModified bool) int) (showCreated, showModified bool) {
+	if width <= 0 || maxWidthFn(true, true) <= width {
+		return true, true
+	}
+	if maxWidthFn(true, false) <= width {
+		return true, false
+	}
+	return false, false
 }
 
-func fmtInst(in *limatype.Instance) string {
-	icon := map[limatype.Status]string{
-		limatype.StatusRunning:    "[green]●[-]",
-		limatype.StatusStopped:    "[red]●[-]",
-		limatype.StatusBroken:     "[yellow]●[-]",
-		limatype.StatusInstalling: "[blue]◐[-]",
-	}[in.Status]
-	if icon == "" {
-		icon = "[gray]○[-]"
-	}
+func fmtHeader() string {
+	return fmtHeaderFor(true, true)
+}
 
+func fmtHeaderFor(showCreated, showModified bool) string {
+	var cols string
+	switch {
+	case showCreated && showModified:
+		cols = fmt.Sprintf(rowFormat, "NAME", "STATUS", "ARCH", "CPUS", "MEMORY", "VMTYPE", "CREATED", "MODIFIED")
+	case showCreated:
+		cols = fmt.Sprintf(rowFormatCreated, "NAME", "STATUS", "ARCH", "CPUS", "MEMORY", "VMTYPE", "CREATED")
+	default:
+		cols = fmt.Sprintf(rowFormatCompact, "NAME", "STATUS", "ARCH", "CPUS", "MEMORY", "VMTYPE")
+	}
+	return strings.Repeat(" ", statusIconWidth) + cols
+}
+
+func fmtInstFields(in *limatype.Instance, showCreated, showModified bool) string {
 	name := in.Name
 	if len(name) > 16 {
 		name = name[:13] + "..."
@@ -253,12 +300,37 @@ func fmtInst(in *limatype.Instance) string {
 		vmType = "-"
 	}
 
+	switch {
+	case showCreated && showModified:
+		return fmt.Sprintf(rowFormat, name, in.Status, in.Arch, cpus, memory, vmType, store.FormatTimeAgo(in.Created), store.FormatTimeAgo(in.Modified))
+	case showCreated:
+		return fmt.Sprintf(rowFormatCreated, name, in.Status, in.Arch, cpus, memory, vmType, store.FormatTimeAgo(in.Created))
+	default:
+		return fmt.Sprintf(rowFormatCompact, name, in.Status, in.Arch, cpus, memory, vmType)
+	}
+}
+
+func fmtInst(in *limatype.Instance) string {
+	return fmtInstFor(in, true, true)
+}
+
+func fmtInstFor(in *limatype.Instance, showCreated, showModified bool) string {
+	icon := map[limatype.Status]string{
+		limatype.StatusRunning:    "[green]●[-]",
+		limatype.StatusStopped:    "[red]●[-]",
+		limatype.StatusBroken:     "[yellow]●[-]",
+		limatype.StatusInstalling: "[blue]◐[-]",
+	}[in.Status]
+	if icon == "" {
+		icon = "[gray]○[-]"
+	}
+
 	prot := ""
 	if in.Protected {
 		prot = " " + tview.Escape("[PROTECTED]")
 	}
 
-	return fmt.Sprintf("%s  "+rowFormat+"%s", icon, name, in.Status, in.Arch, cpus, memory, vmType, prot)
+	return fmt.Sprintf("%s  %s%s", icon, fmtInstFields(in, showCreated, showModified), prot)
 }
 
 func listInstances(ctx context.Context, limactl string) ([]*limatype.Instance, error) {

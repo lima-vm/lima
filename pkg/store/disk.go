@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/lima-vm/go-qcow2reader"
 
@@ -26,6 +27,9 @@ type Disk struct {
 
 	// if the Disk is in use and the FSType is specified
 	FSType *string `json:"fsType,omitempty"`
+
+	Created  *time.Time `json:"created,omitempty"`
+	Modified *time.Time `json:"modified,omitempty"`
 }
 
 func InspectDisk(diskName string, fsType *string) (*Disk, error) {
@@ -49,6 +53,8 @@ func InspectDisk(diskName string, fsType *string) (*Disk, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	disk.Created, disk.Modified = statCreatedAndModified(diskDir, dataDisk)
 
 	instDir, err := os.Readlink(filepath.Join(diskDir, filenames.InUseBy))
 	if err != nil {

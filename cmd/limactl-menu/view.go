@@ -35,3 +35,8 @@ type view interface {
 	footer() string
 	help() string
 }
+
+type widthAwareView interface {
+	headerForWidth(width int) string
+	rowsForWidth(width int) []string
+}

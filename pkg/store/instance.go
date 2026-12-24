@@ -80,6 +80,7 @@ func Inspect(ctx context.Context, instName string) (*limatype.Instance, error) {
 	}
 	// Make sure inst.Dir is set, even when YAML validation fails
 	inst.Dir = instDir
+	inst.Created, inst.Modified = statCreatedAndModified(instDir)
 	yamlPath := filepath.Join(instDir, filenames.LimaYAML)
 	y, err := LoadYAMLByFilePath(ctx, yamlPath)
 	if err != nil {
@@ -356,23 +357,26 @@ func formatDir(dir, homeDir string) string {
 
 // tableColumn is a column of the "table" format.
 type tableColumn struct {
-	header string
-	value  func(inst *limatype.Instance, homeDir string) string
+	header          string
+	hiddenByDefault bool
+	value           func(inst *limatype.Instance, homeDir string) string
 }
 
 // tableColumns lists the columns of the "table" format, in the order they are printed.
 var tableColumns = []tableColumn{
-	{"NAME", func(inst *limatype.Instance, _ string) string { return inst.Name }},
-	{"STATUS", func(inst *limatype.Instance, _ string) string { return string(inst.Status) }},
-	{"SSH", func(inst *limatype.Instance, _ string) string {
+	{"NAME", false, func(inst *limatype.Instance, _ string) string { return inst.Name }},
+	{"STATUS", false, func(inst *limatype.Instance, _ string) string { return string(inst.Status) }},
+	{"SSH", true, func(inst *limatype.Instance, _ string) string {
 		return fmt.Sprintf("%s:%d", inst.SSHAddress, inst.SSHLocalPort)
 	}},
-	{"VMTYPE", func(inst *limatype.Instance, _ string) string { return inst.VMType }},
-	{"ARCH", func(inst *limatype.Instance, _ string) string { return inst.Arch }},
-	{"CPUS", func(inst *limatype.Instance, _ string) string { return strconv.Itoa(inst.CPUs) }},
-	{"MEMORY", func(inst *limatype.Instance, _ string) string { return units.BytesSize(float64(inst.Memory)) }},
-	{"DISK", func(inst *limatype.Instance, _ string) string { return units.BytesSize(float64(inst.Disk)) }},
-	{"DIR", func(inst *limatype.Instance, homeDir string) string { return formatDir(inst.Dir, homeDir) }},
+	{"VMTYPE", false, func(inst *limatype.Instance, _ string) string { return inst.VMType }},
+	{"ARCH", false, func(inst *limatype.Instance, _ string) string { return inst.Arch }},
+	{"CPUS", false, func(inst *limatype.Instance, _ string) string { return strconv.Itoa(inst.CPUs) }},
+	{"MEMORY", false, func(inst *limatype.Instance, _ string) string { return units.BytesSize(float64(inst.Memory)) }},
+	{"DISK", false, func(inst *limatype.Instance, _ string) string { return units.BytesSize(float64(inst.Disk)) }},
+	{"CREATED", false, func(inst *limatype.Instance, _ string) string { return FormatTimeAgo(inst.Created) }},
+	{"MODIFIED", false, func(inst *limatype.Instance, _ string) string { return FormatTimeAgo(inst.Modified) }},
+	{"DIR", true, func(inst *limatype.Instance, homeDir string) string { return formatDir(inst.Dir, homeDir) }},
 }
 
 // tableHidingRule is a rule for hiding a column of the "table" format.
@@ -397,6 +401,8 @@ var tableHidingRules = []tableHidingRule{
 	{"DIR", nil},
 	{"SSH", nil},
 	// Other columns, from right to left
+	{"MODIFIED", nil},
+	{"CREATED", nil},
 	{"DISK", nil},
 	{"MEMORY", nil},
 	{"CPUS", nil},
@@ -474,9 +480,15 @@ func tableWidth(rows [][]string, hidden []bool) int {
 // tableHiddenColumns returns the columns to be hidden for fitting the rows in the terminal width.
 func tableHiddenColumns(rows [][]string, instances []*limatype.Instance, options *PrintOptions) []bool {
 	hidden := make([]bool, len(tableColumns))
+	if options != nil && options.AllFields {
+		return hidden
+	}
+	for i, col := range tableColumns {
+		hidden[i] = col.hiddenByDefault
+	}
 	// TerminalWidth == 0 means that the terminal width is unknown (e.g. stdout is not a TTY),
 	// in which case we treat it as unlimited and never hide any column.
-	if options == nil || options.AllFields || options.TerminalWidth <= 0 {
+	if options == nil || options.TerminalWidth <= 0 {
 		return hidden
 	}
 	for _, rule := range tableHidingRules {

@@ -9,7 +9,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/rivo/tview"
 	"gotest.tools/v3/assert"
 
 	"github.com/lima-vm/lima/v2/pkg/limatype"
@@ -30,12 +32,12 @@ func TestFmtInstHasSeparateCPUsAndMemoryCells(t *testing.T) {
 		CPUs: 4, Memory: 4 << 30, VMType: limatype.VZ,
 	}
 	fields := strings.Fields(fmtInst(inst))
-	assert.DeepEqual(t, fields[1:], []string{"default", "Running", "aarch64", "4", "4GiB", "vz"})
+	assert.DeepEqual(t, fields[1:], []string{"default", "Running", "aarch64", "4", "4GiB", "vz", "-", "-"})
 }
 
 func TestFmtHeaderTitles(t *testing.T) {
 	assert.DeepEqual(t, strings.Fields(fmtHeader()),
-		[]string{"NAME", "STATUS", "ARCH", "CPUS", "MEMORY", "VMTYPE"})
+		[]string{"NAME", "STATUS", "ARCH", "CPUS", "MEMORY", "VMTYPE", "CREATED", "MODIFIED"})
 }
 
 func TestFmtHeaderIsAlignedWithRow(t *testing.T) {
@@ -82,7 +84,20 @@ func TestFmtInstShowsVMType(t *testing.T) {
 	assert.Assert(t, !strings.Contains(formatted, "60022"), formatted)
 
 	inst.VMType = ""
-	assert.Assert(t, strings.HasSuffix(fmtInst(inst), "  -"), fmtInst(inst))
+	assert.DeepEqual(t, strings.Fields(fmtInst(inst))[1:], []string{"default", "Running", "4", "4GiB", "-", "-", "-"})
+}
+
+func TestFmtInstShowsDates(t *testing.T) {
+	created := time.Now().Add(-3 * 24 * time.Hour)
+	modified := time.Now().Add(-2 * time.Hour)
+	inst := &limatype.Instance{
+		Name: "default", Status: limatype.StatusRunning, Arch: limatype.X8664,
+		CPUs: 2, Memory: 2 << 30, VMType: limatype.QEMU,
+		Created: &created, Modified: &modified,
+	}
+	formatted := fmtInst(inst)
+	assert.Assert(t, strings.Contains(formatted, "3 days ago"), formatted)
+	assert.Assert(t, strings.Contains(formatted, "2 hours ago"), formatted)
 }
 
 func TestGenDocContentModeCLI(t *testing.T) {
@@ -107,4 +122,45 @@ func TestListInstancesBadOutput(t *testing.T) {
 	assert.NilError(t, os.WriteFile(limactl, []byte("#!/bin/sh\necho '{bad'\n"), 0o755))
 	_, err := listInstances(t.Context(), limactl)
 	assert.ErrorContains(t, err, "failed to parse")
+}
+
+func TestInstancesViewShowInfoIncludesDates(t *testing.T) {
+	created := time.Date(2026, time.December, 20, 10, 0, 0, 0, time.UTC)
+	modified := time.Date(2026, time.December, 23, 12, 30, 0, 0, time.UTC)
+	inst := &limatype.Instance{
+		Name:     "default",
+		Status:   limatype.StatusStopped,
+		Created:  &created,
+		Modified: &modified,
+	}
+	s := newTestState(t, &fakeView{name: "Instances"})
+	v := newInstancesView(s)
+	v.showInfo(inst)
+	tv, ok := s.app.GetFocus().(*tview.TextView)
+	assert.Assert(t, ok)
+	text := tv.GetText(false)
+	assert.Assert(t, strings.Contains(text, "Created:      2026-12-20T10:00:00Z"), text)
+	assert.Assert(t, strings.Contains(text, "Modified:     2026-12-23T12:30:00Z"), text)
+}
+
+func TestInstancesViewNarrowWidthKeepsProtectedVisible(t *testing.T) {
+	created := time.Now().Add(-3 * 24 * time.Hour)
+	modified := time.Now().Add(-2 * time.Hour)
+	inst := &limatype.Instance{
+		Name: "default", Status: limatype.StatusRunning, Arch: limatype.X8664,
+		CPUs: 4, Memory: 4 << 30, VMType: limatype.QEMU, Protected: true,
+		Created: &created, Modified: &modified,
+	}
+	s := newTestState(t, &fakeView{name: "Instances"})
+	v := newInstancesView(s)
+	v.insts = []*limatype.Instance{inst}
+	s.setViews(v)
+	s.listWidth = 76 // 80-column terminal inner width
+	s.buildUI()
+	s.populateList()
+
+	assert.DeepEqual(t, strings.Fields(s.header.GetText(false)), []string{"NAME", "STATUS", "ARCH", "CPUS", "MEMORY", "VMTYPE"})
+	row := listTexts(s)[0]
+	assert.Assert(t, strings.Contains(row, "[PROTECTED[]"), row)
+	assert.Assert(t, tview.TaggedStringWidth(row) <= 76, "width=%d row=%q", tview.TaggedStringWidth(row), row)
 }
