@@ -139,7 +139,8 @@ func TestSetConfigurationKeepsMacOSDrivers(t *testing.T) {
 			_, err := g.Control(t.Context(), setConfig1, nil)
 			assert.NilError(t, err)
 
-			for _, setup := range [][8]byte{{0, reqSetConfiguration, 2}} {
+			// The last two must not reach a device that ignores the high bytes.
+			for _, setup := range [][8]byte{{0, reqSetConfiguration, 2}, {0, reqSetConfiguration, 1, 1}, {0, reqSetConfiguration, 1, 0, 0, 1}} {
 				status, _, _ := doSubmit(t.Context(), g, urbHeader{Direction: dirOut, Setup: setup}, nil)
 				assert.Equal(t, status, int32(-errnoEPIPE))
 			}

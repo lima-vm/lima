@@ -21,6 +21,7 @@ import (
 
 // A hand-back takes up to this long, or twice that if Devices waits for another one in front of it.
 // Revoke waits for it, so it must stay well below revokeWait.
+// Without a re-enumeration, handBackRemountWait applies instead.
 var reenumerateWait = 2 * time.Second
 
 // HostProvider serves the host devices that the allowlist of one instance permits.
@@ -91,7 +92,7 @@ func (p *HostProvider) Open(busid string) (Device, error) {
 		}
 		g, err := p.open(svc, info)
 		if err != nil {
-			remountDisks(disks, busid)
+			remountDisks(disks, busid, remountWait)
 			_ = lock.Close()
 			return nil, err
 		}
@@ -100,9 +101,15 @@ func (p *HostProvider) Open(busid string) (Device, error) {
 			Device: g, lock: lock, holder: holder,
 			reenumerate: func() {
 				p.handBacks.RLock()
-				defer p.handBacks.RUnlock()
-				if g.reenumerate() {
+				back := g.reenumerate()
+				if back {
 					p.moveGrant(info, conn)
+				}
+				p.handBacks.RUnlock()
+				// Before Close frees the lock, or the next session would find its volumes mounted.
+				// After SET_CONFIGURATION the disks are gone, and another device may have their names.
+				if !back && !g.detached {
+					remountDisks(disks, busid, handBackRemountWait)
 				}
 			},
 		}, nil
@@ -164,11 +171,12 @@ func (p *HostProvider) moveGrant(old DeviceInfo, conn portConn) {
 	logrus.Warnf("usbip: usb device %s did not come back to the host within %s", old.BusID, reenumerateWait)
 }
 
-func (p *HostProvider) Unplugged(busid string) {
+// Unplugged keeps a grant for another registry entry: that device was plugged into the port since.
+func (p *HostProvider) Unplugged(gone DeviceInfo) {
 	err := UpdateAllowlist(p.instDir, func(list []AllowEntry) []AllowEntry {
-		return slices.DeleteFunc(list, func(e AllowEntry) bool { return e.BusID == busid })
+		return slices.DeleteFunc(list, func(e AllowEntry) bool { return e.BusID == gone.BusID && e.RegistryID == gone.RegistryID })
 	})
 	if err != nil {
-		logrus.WithError(err).Warnf("usbip: dropping grant for %s failed", busid)
+		logrus.WithError(err).Warnf("usbip: dropping grant for %s failed", gone.BusID)
 	}
 }

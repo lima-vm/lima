@@ -31,7 +31,7 @@ import (
 // fakeDev completes transfers at once, or holds them until cancel when stalled.
 type fakeDev struct{ stalled bool }
 
-func (fakeDev) Info() DeviceInfo { return DeviceInfo{BusID: "1-1"} }
+func (fakeDev) Info() DeviceInfo { return DeviceInfo{BusID: "1-1", RegistryID: 7} }
 
 func (fakeDev) Control(_ context.Context, _ [8]byte, b []byte) (int, error) { return len(b), nil }
 
@@ -1060,7 +1060,9 @@ func (p *testProvider) Reuse(Device) bool {
 	return p.reuse
 }
 
-func (p *testProvider) Unplugged(busid string) { p.record("unplugged " + busid) }
+func (p *testProvider) Unplugged(gone DeviceInfo) {
+	p.record(fmt.Sprintf("unplugged %s %d", gone.BusID, gone.RegistryID))
+}
 
 type loggedDev struct {
 	Device
@@ -1257,7 +1259,7 @@ func TestUnplugDropsGrantBeforeRelease(t *testing.T) {
 			_, err := readURBHeader(c)
 			assert.Assert(t, errors.Is(err, io.EOF), "guest port frees on EOF, got %v", err)
 			assert.Assert(t, errors.Is(sessionEnd(t, done), ErrDeviceGone))
-			assert.DeepEqual(t, p.events(), []string{"open", "unplugged 1-1", "close"})
+			assert.DeepEqual(t, p.events(), []string{"open", "unplugged 1-1 7", "close"})
 			assert.Equal(t, unplugWarnings(hook), 1)
 			assert.Assert(t, strings.Contains(hook.LastEntry().Message, "1-1"), hook.LastEntry().Message)
 		})
@@ -1271,7 +1273,7 @@ func TestGuestCloseAfterUnplugDropsGrant(t *testing.T) {
 	unplugged.Store(true)
 	assert.NilError(t, c.Close())
 	_ = sessionEnd(t, done)
-	assert.DeepEqual(t, p.events(), []string{"open", "unplugged 1-1", "close"})
+	assert.DeepEqual(t, p.events(), []string{"open", "unplugged 1-1 7", "close"})
 }
 
 func TestHandshakeFailureAfterUnplugDropsGrant(t *testing.T) {
@@ -1287,5 +1289,5 @@ func TestHandshakeFailureAfterUnplugDropsGrant(t *testing.T) {
 	// The guest leaves before reading the import reply.
 	assert.NilError(t, c.Close())
 	assert.Assert(t, sessionEnd(t, done) != nil)
-	assert.DeepEqual(t, p.events(), []string{"open", "unplugged 1-1", "close"})
+	assert.DeepEqual(t, p.events(), []string{"open", "unplugged 1-1 7", "close"})
 }

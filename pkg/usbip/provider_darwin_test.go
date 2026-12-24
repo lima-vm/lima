@@ -138,14 +138,18 @@ func TestFailedOpenRemountsDisks(t *testing.T) {
 }
 
 func TestCloseHandsDeviceBack(t *testing.T) {
+	mounted := func() bool { return true }
 	for name, tc := range map[string]struct {
 		before  func(t *testing.T, p *HostProvider, h *fakeHost, info DeviceInfo)
 		reenums int
 		grant   uint64 // registry ID that the grant names in the end
+		remount bool
 	}{
-		"guest ends session": {func(*testing.T, *HostProvider, *fakeHost, DeviceInfo) {}, 1, 101},
-		"replugged":          {func(_ *testing.T, _ *HostProvider, h *fakeHost, _ DeviceInfo) { h.replug(0) }, 0, 1},
-		"detached":           {func(t *testing.T, p *HostProvider, _ *fakeHost, info DeviceInfo) { t.Helper(); dropGrant(t, p, info) }, 1, 0},
+		"guest ends session": {func(*testing.T, *HostProvider, *fakeHost, DeviceInfo) {}, 1, 101, false},
+		"replugged":          {func(_ *testing.T, _ *HostProvider, h *fakeHost, _ DeviceInfo) { h.replug(0) }, 0, 1, false},
+		"detached":           {func(t *testing.T, p *HostProvider, _ *fakeHost, info DeviceInfo) { t.Helper(); dropGrant(t, p, info) }, 1, 0, false},
+		// A re-enumeration would lose the dirty cache. Without one, macOS does not mount what Open unmounted.
+		"volume mounted again": {func(_ *testing.T, _ *HostProvider, h *fakeHost, _ DeviceInfo) { h.ports[0].dev.mounted = mounted }, 0, 1, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, h, infos := grantedHost(t)
@@ -165,6 +169,9 @@ func TestCloseHandsDeviceBack(t *testing.T) {
 			assert.Assert(t, !held)
 			assert.Equal(t, int(fakeStats().reenums), tc.reenums)
 			want := []string{"unmountDisk disk0"}
+			if tc.remount {
+				want = append(want, "mountDisk disk0")
+			}
 			assert.DeepEqual(t, calls, want)
 
 			grants := []AllowEntry{EntryFor(infos[1])}

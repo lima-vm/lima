@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -191,6 +192,8 @@ type iokitDevice struct {
 	ptr     **C.IOUSBDeviceInterface320
 	service C.io_service_t
 	opened  bool
+	// SET_CONFIGURATION removed the macOS drivers, and the disks that Open unmounted with them.
+	detached bool
 
 	// Replaced by the fake backend.
 	nubs     func() []**C.IOUSBInterfaceInterface300
@@ -362,11 +365,18 @@ func (g *iokitDevice) Control(ctx context.Context, setup [8]byte, data []byte) (
 	// SET_CONFIGURATION, SET_INTERFACE and CLEAR_FEATURE(halt) have no abort route here.
 	// They rely on the macOS control timeout.
 	switch {
-	case rType == 0x00 && request == reqSetConfiguration:
+	case rType == 0x00 && request == reqSetConfiguration, rType == 0x01 && request == reqSetInterface:
+		// These numbers have 8 bits. Do not forward others: a device that ignores the high byte would
+		// change its configuration behind macOS.
+		if (value|index)>>8 != 0 {
+			return 0, fmt.Errorf("control request %#02x: invalid wValue %#04x or wIndex %#04x", request, value, index)
+		}
+		if request == reqSetInterface {
+			return 0, g.setInterface(uint8(index), uint8(value))
+		}
 		return 0, g.setConfiguration(ctx, uint8(value))
-	case rType == 0x01 && request == reqSetInterface:
-		return 0, g.setInterface(uint8(index), uint8(value))
-	case rType == 0x02 && request == reqClearFeature && value == 0:
+	// Reserved bits in index name no endpoint, so the device must judge that request.
+	case rType == 0x02 && request == reqClearFeature && value == 0 && index&^0x8f == 0:
 		// No pipe means ep0 or an unclaimed interface: forward the request as is.
 		if p, err := g.findPipe(uint8(index), index&0x80 != 0); err == nil {
 			defer C.releaseInterfaceInterface(p.intf)
@@ -377,6 +387,10 @@ func (g *iokitDevice) Control(ctx context.Context, setup [8]byte, data []byte) (
 		}
 	}
 
+	// wLength has 16 bits, so a longer length would wrap. The guest kernel never sends one.
+	if len(data) > math.MaxUint16 {
+		return 0, fmt.Errorf("control transfer: data stage of %d bytes is too long", len(data))
+	}
 	var ptr unsafe.Pointer
 	if len(data) > 0 {
 		ptr = unsafe.Pointer(&data[0])
@@ -385,7 +399,10 @@ func (g *iokitDevice) Control(ctx context.Context, setup [8]byte, data []byte) (
 	// USBDeviceAbortPipeZero refuses an unopened device, so only a timeout can free the call.
 	// This cuts a request over 5 s on such a device, as no abort route exists there.
 	var timeout C.uint32_t
-	if !g.opened {
+	g.mu.Lock()
+	opened := g.opened // SET_CONFIGURATION can change it
+	g.mu.Unlock()
+	if !opened {
 		timeout = C.kUSBDefaultControlNoDataTimeoutMS
 	}
 	defer abortOnCancel(ctx, func() { C.deviceAbortPipeZero(g.ptr) })()
@@ -407,6 +424,7 @@ func (g *iokitDevice) setConfiguration(ctx context.Context, num uint8) error {
 	// SetConfiguration terminates every macOS driver, and that loses a mounted volume's dirty cache.
 	if g.opened && !g.mounted() {
 		g.releaseLocked()
+		g.detached = true
 		if err := g.reconfigure(num); err != nil {
 			// A second request to a hung or gone device, or after a cancel, only holds up the session.
 			if ctx.Err() != nil || errors.Is(err, urbErrno(errnoETIME)) || errors.Is(err, ErrDeviceGone) {

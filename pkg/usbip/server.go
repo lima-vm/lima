@@ -202,7 +202,7 @@ func (s *Server) handleImport(ctx context.Context, conn net.Conn) error {
 	defer func() {
 		// Before release, which frees the device for a new import whose state Unplugged must not touch.
 		if errors.Is(err, ErrDeviceGone) || dev.Gone() {
-			s.p.Unplugged(requested)
+			s.p.Unplugged(dev.Info())
 		}
 	}()
 	if err := writeOpHeader(conn, opRepImport, 0); err != nil {
