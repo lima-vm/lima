@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"github.com/lima-vm/lima/v2/pkg/limayaml"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 )
 
@@ -228,9 +229,19 @@ type memoryBalloon struct {
 
 var _ vz.CustomVirtioDeviceDelegate = (*memoryBalloon)(nil)
 
+// memoryReclaimEnabled returns the value of vmOpts.vz.memoryReclaim.
+func memoryReclaimEnabled(cfg *limatype.LimaYAML) bool {
+	var vzOpts limatype.VZOpts
+	if err := limayaml.Convert(cfg.VMOpts[limatype.VZ], &vzOpts, "vmOpts.vz"); err != nil {
+		logrus.WithError(err).Warnf("Couldn't convert %#q", cfg.VMOpts[limatype.VZ])
+	}
+	return vzOpts.MemoryReclaim == nil || *vzOpts.MemoryReclaim
+}
+
 // memoryBalloonSupported returns whether memoryBalloon can be used on this host, for the guest.
+// The balloon of Virtualization.framework is used otherwise.
 func memoryBalloonSupported(cfg *limatype.LimaYAML) (bool, error) {
-	if cfg.OS == nil || *cfg.OS != limatype.LINUX {
+	if cfg.OS == nil || *cfg.OS != limatype.LINUX || !memoryReclaimEnabled(cfg) {
 		return false, nil
 	}
 	macOSProductVersion, err := osutil.ProductVersion()

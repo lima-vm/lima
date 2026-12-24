@@ -8,9 +8,13 @@ package vz
 import (
 	"encoding/binary"
 	"errors"
+	"path/filepath"
 	"testing"
 
 	"gotest.tools/v3/assert"
+
+	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"github.com/lima-vm/lima/v2/pkg/limayaml"
 )
 
 func TestBalloonPages(t *testing.T) {
@@ -165,4 +169,27 @@ func TestMemoryBalloonRetry(t *testing.T) {
 	complete(nil)
 	assert.Equal(t, update(200), 0)
 	assert.Equal(t, requests[len(requests)-1], int64(200))
+}
+
+func TestMemoryReclaimOption(t *testing.T) {
+	for value, expected := range map[string]bool{
+		"{}":                               true,
+		"{vz: null}":                       true,
+		"{vz: {memoryReclaim: null}}":      true,
+		"{vz: {memoryReclaim: true}}":      true,
+		"{vz: {memoryReclaim: false}}":     false,
+		"{vz: {rosetta: {enabled: true}}}": true,
+	} {
+		var cfg limatype.LimaYAML
+		assert.NilError(t, limayaml.Unmarshal([]byte("os: Linux\nvmOpts: "+value), &cfg, "lima.yaml"))
+		assert.Equal(t, memoryReclaimEnabled(&cfg), expected, value)
+		limayaml.FillDefault(t.Context(), &cfg, &limatype.LimaYAML{}, &limatype.LimaYAML{}, filepath.Join(t.TempDir(), "lima.yaml"), false)
+		assert.NilError(t, fillConfig(&cfg))
+		assert.Equal(t, memoryReclaimEnabled(&cfg), expected, value)
+		if !expected {
+			supported, err := memoryBalloonSupported(&cfg)
+			assert.NilError(t, err)
+			assert.Assert(t, !supported)
+		}
+	}
 }

@@ -52,3 +52,11 @@ No configuration is needed. The guest kernel needs the `virtio_balloon` driver.
 - The guest gets all the memory back in a few seconds when half of that is used.
 - macOS discards the reclaimed memory when it needs memory for something else.
   Until then, the memory is still shown as the memory of the VM (e.g., in Activity Monitor).
+
+To disable this:
+
+```yaml
+vmOpts:
+  vz:
+    memoryReclaim: false
+```
