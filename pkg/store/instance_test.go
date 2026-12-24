@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rivo/uniseg"
 	"gotest.tools/v3/assert"
@@ -35,39 +36,39 @@ var instance = limatype.Instance{
 	SSHAddress: "127.0.0.1",
 }
 
-// width 0 means the terminal width is unknown (stdout is not a TTY), so all columns are shown.
-var table = "NAME    STATUS     SSH            VMTYPE    ARCH" + space + "    CPUS    MEMORY    DISK    DIR\n" +
-	"foo     Stopped    127.0.0.1:0    " + vmtype + "      " + goarch + "    0       0B        0B      dir\n"
+// width 0 means the terminal width is unknown (stdout is not a TTY), so all default columns are shown.
+var table = "NAME    STATUS     VMTYPE    ARCH" + space + "    CPUS    MEMORY    DISK    CREATED    MODIFIED\n" +
+	"foo     Stopped    " + vmtype + "      " + goarch + "    0       0B        0B      -          -\n"
 
-var tableEmu = "NAME    STATUS     SSH            VMTYPE    ARCH       CPUS    MEMORY    DISK    DIR\n" +
-	"foo     Stopped    127.0.0.1:0    " + vmtype + "      unknown    0       0B        0B      dir\n"
+var tableEmu = "NAME    STATUS     VMTYPE    ARCH       CPUS    MEMORY    DISK    CREATED    MODIFIED\n" +
+	"foo     Stopped    " + vmtype + "      unknown    0       0B        0B      -          -\n"
 
-var tableHome = "NAME    STATUS     SSH            VMTYPE    ARCH" + space + "    CPUS    MEMORY    DISK    DIR\n" +
-	"foo     Stopped    127.0.0.1:0    " + vmtype + "      " + goarch + "    0       0B        0B      ~" + separator + "dir\n"
+var tableHome = "NAME    STATUS     SSH            VMTYPE    ARCH" + space + "    CPUS    MEMORY    DISK    CREATED    MODIFIED    DIR\n" +
+	"foo     Stopped    127.0.0.1:0    " + vmtype + "      " + goarch + "    0       0B        0B      -          -           ~" + separator + "dir\n"
 
-var tableAll = "NAME    STATUS     SSH            VMTYPE    ARCH" + space + "    CPUS    MEMORY    DISK    DIR\n" +
-	"foo     Stopped    127.0.0.1:0    " + vmtype + "      " + goarch + "    0       0B        0B      dir\n"
+var tableAll = "NAME    STATUS     SSH            VMTYPE    ARCH" + space + "    CPUS    MEMORY    DISK    CREATED    MODIFIED    DIR\n" +
+	"foo     Stopped    127.0.0.1:0    " + vmtype + "      " + goarch + "    0       0B        0B      -          -           dir\n"
 
-// for width 60, VMTYPE, ARCH, and DIR are hidden
-var table60 = "NAME    STATUS     SSH            CPUS    MEMORY    DISK\n" +
-	"foo     Stopped    127.0.0.1:0    0       0B        0B\n"
+// for width 60, VMTYPE, ARCH, and MODIFIED are hidden
+var table60 = "NAME    STATUS     CPUS    MEMORY    DISK    CREATED\n" +
+	"foo     Stopped    0       0B        0B      -\n"
 
-// for width 70, identical is hidden (type/arch)
-var table70i = "NAME    STATUS     SSH            CPUS    MEMORY    DISK    DIR\n" +
-	"foo     Stopped    127.0.0.1:0    0       0B        0B      dir\n"
+// for width 70, identical VMTYPE and ARCH are hidden
+var table70i = "NAME    STATUS     CPUS    MEMORY    DISK    CREATED    MODIFIED\n" +
+	"foo     Stopped    0       0B        0B      -          -\n"
 
-// for width 70, different arch is still shown (not dir)
-var table70d = "NAME    STATUS     SSH            ARCH       CPUS    MEMORY    DISK\n" +
-	"foo     Stopped    127.0.0.1:0    unknown    0       0B        0B\n"
+// for width 70, different arch and CREATED are shown while MODIFIED is hidden
+var table70d = "NAME    STATUS     ARCH       CPUS    MEMORY    DISK    CREATED\n" +
+	"foo     Stopped    unknown    0       0B        0B      -\n"
 
-// for width 100, nothing is hidden
-var table100 = "NAME    STATUS     SSH            VMTYPE    ARCH" + space + "    CPUS    MEMORY    DISK    DIR\n" +
-	"foo     Stopped    127.0.0.1:0    " + vmtype + "      " + goarch + "    0       0B        0B      dir\n"
+// for width 100, no default columns are hidden
+var table100 = "NAME    STATUS     VMTYPE    ARCH" + space + "    CPUS    MEMORY    DISK    CREATED    MODIFIED\n" +
+	"foo     Stopped    " + vmtype + "      " + goarch + "    0       0B        0B      -          -\n"
 
-// for width 80, directory is hidden (if not identical)
-var tableTwo = "NAME    STATUS     SSH            VMTYPE    ARCH       CPUS    MEMORY    DISK\n" +
-	"foo     Stopped    127.0.0.1:0    qemu      x86_64     0       0B        0B\n" +
-	"bar     Stopped    127.0.0.1:0    vz        aarch64    0       0B        0B\n"
+// for width 80, MODIFIED is hidden (if types/arches differ)
+var tableTwo = "NAME    STATUS     VMTYPE    ARCH       CPUS    MEMORY    DISK    CREATED\n" +
+	"foo     Stopped    qemu      x86_64     0       0B        0B      -\n" +
+	"bar     Stopped    vz        aarch64    0       0B        0B      -\n"
 
 func TestSSHPortFromConfig(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
@@ -121,7 +122,7 @@ func TestPrintInstanceTableHome(t *testing.T) {
 	instance1 := instance
 	instance1.Dir = filepath.Join(homeDir, "dir")
 	instances := []*limatype.Instance{&instance1}
-	err = PrintInstances(&buf, instances, "table", nil)
+	err = PrintInstances(&buf, instances, "table", &PrintOptions{AllFields: true})
 	assert.NilError(t, err)
 	assert.Equal(t, tableHome, buf.String())
 }
@@ -174,8 +175,8 @@ func TestPrintInstanceTableAll(t *testing.T) {
 }
 
 // Regression test for https://github.com/lima-vm/lima/issues/3986:
-// when stdout is not a TTY (TerminalWidth == 0), all columns must be shown,
-// regardless of whether --all-fields was passed.
+// when stdout is not a TTY (TerminalWidth == 0), no columns are hidden for
+// terminal width (though SSH and DIR remain hidden unless AllFields is true).
 func TestPrintInstanceTableNonTTY(t *testing.T) {
 	instances := []*limatype.Instance{&instance}
 	t.Run("AllFields", func(t *testing.T) {
@@ -190,7 +191,7 @@ func TestPrintInstanceTableNonTTY(t *testing.T) {
 		options := PrintOptions{}
 		err := PrintInstances(&buf, instances, "table", &options)
 		assert.NilError(t, err)
-		assert.Equal(t, tableAll, buf.String())
+		assert.Equal(t, table, buf.String())
 	})
 }
 
@@ -218,6 +219,8 @@ func TestPrintInstanceTableTwo(t *testing.T) {
 func TestPrintInstanceTableDynamicWidths(t *testing.T) {
 	homeDir, err := os.UserHomeDir()
 	assert.NilError(t, err)
+	created := time.Now().Add(-3 * 24 * time.Hour)
+	modified := time.Now().Add(-2 * time.Hour)
 	inst := limatype.Instance{
 		Name:         "ubuntu-24.04",
 		Status:       limatype.StatusRunning,
@@ -229,21 +232,26 @@ func TestPrintInstanceTableDynamicWidths(t *testing.T) {
 		CPUs:         4,
 		Memory:       4 * 1024 * 1024 * 1024,
 		Disk:         100 * 1024 * 1024 * 1024,
+		Created:      &created,
+		Modified:     &modified,
 	}
 	instances := []*limatype.Instance{&inst}
 
-	// At terminal width 100, a full row with VMTYPE, ARCH, and DIR (~115 chars) would wrap.
-	// ARCH and VMTYPE must be hidden dynamically to prevent wrapping.
+	// At terminal width 85, a full default row with VMTYPE, ARCH, CREATED, and MODIFIED (~95 chars) would wrap.
+	// VMTYPE and ARCH must be hidden dynamically to prevent wrapping while keeping CREATED and MODIFIED.
 	var buf bytes.Buffer
-	options := PrintOptions{TerminalWidth: 100}
+	options := PrintOptions{TerminalWidth: 85}
 	err = PrintInstances(&buf, instances, "table", &options)
 	assert.NilError(t, err)
 	output := buf.String()
 	assert.Assert(t, !strings.Contains(output, "VMTYPE"), "expected VMTYPE to be hidden")
-	assert.Assert(t, !strings.Contains(output, "ARCH"), "expected ARCH to be hidden at width 100")
-	assert.Assert(t, strings.Contains(output, "DIR"), "expected DIR to be shown at width 100")
+	assert.Assert(t, !strings.Contains(output, "ARCH"), "expected ARCH to be hidden at width 85")
+	assert.Assert(t, strings.Contains(output, "CREATED"), "expected CREATED to be shown at width 85")
+	assert.Assert(t, strings.Contains(output, "MODIFIED"), "expected MODIFIED to be shown at width 85")
+	assert.Assert(t, strings.Contains(output, "3 days ago"), output)
+	assert.Assert(t, strings.Contains(output, "2 hours ago"), output)
 	for line := range strings.Lines(output) {
-		assert.Assert(t, len(strings.TrimSuffix(line, "\n")) <= 100, "line overflows: %q", line)
+		assert.Assert(t, len(strings.TrimSuffix(line, "\n")) <= 85, "line overflows: %q", line)
 	}
 }
 
@@ -320,10 +328,10 @@ func TestPrintInstanceTableHidingOrder(t *testing.T) {
 			name:      "same type and host arch",
 			instances: []*limatype.Instance{&instance},
 			headers: map[int]string{
-				100: "NAME STATUS SSH VMTYPE ARCH CPUS MEMORY DISK DIR",
-				80:  "NAME STATUS SSH ARCH CPUS MEMORY DISK DIR",
-				70:  "NAME STATUS SSH CPUS MEMORY DISK DIR",
-				60:  "NAME STATUS SSH CPUS MEMORY DISK",
+				100: "NAME STATUS VMTYPE ARCH CPUS MEMORY DISK CREATED MODIFIED",
+				80:  "NAME STATUS ARCH CPUS MEMORY DISK CREATED MODIFIED",
+				70:  "NAME STATUS CPUS MEMORY DISK CREATED MODIFIED",
+				60:  "NAME STATUS CPUS MEMORY DISK CREATED",
 				50:  "NAME STATUS CPUS MEMORY DISK",
 				40:  "NAME STATUS CPUS MEMORY",
 				30:  "NAME STATUS CPUS",
@@ -334,8 +342,8 @@ func TestPrintInstanceTableHidingOrder(t *testing.T) {
 			name:      "different types and arches",
 			instances: []*limatype.Instance{&instance1, &instance2},
 			headers: map[int]string{
-				90: "NAME STATUS SSH VMTYPE ARCH CPUS MEMORY DISK DIR",
-				80: "NAME STATUS SSH VMTYPE ARCH CPUS MEMORY DISK",
+				90: "NAME STATUS VMTYPE ARCH CPUS MEMORY DISK CREATED MODIFIED",
+				80: "NAME STATUS VMTYPE ARCH CPUS MEMORY DISK CREATED",
 				70: "NAME STATUS VMTYPE ARCH CPUS MEMORY DISK",
 				60: "NAME STATUS VMTYPE ARCH CPUS MEMORY",
 				50: "NAME STATUS VMTYPE ARCH CPUS",
@@ -367,16 +375,16 @@ func TestTableHidingRules(t *testing.T) {
 
 // tableWidth must be consistent with the actual output of the tabwriter.
 func TestTableWidth(t *testing.T) {
-	for _, dir := range []string{
-		filepath.Join("lima", "ubuntu-24.04"),
-		filepath.Join("仮想マシン", "lima", "ubuntu-24.04"),      // wide characters
-		filepath.Join("cafe\u0301", "lima", "ubuntu-24.04"), // combining character
+	for _, label := range []string{
+		"ubuntu-24.04",
+		"仮想マシン",      // wide characters
+		"cafe\u0301", // combining character
 	} {
 		inst1 := instance
 		inst2 := instance
-		inst2.Name = "ubuntu-24.04"
+		inst2.Name = label
 		inst2.SSHLocalPort = 60001
-		inst2.Dir = dir
+		inst2.Dir = filepath.Join(label, "lima", "ubuntu-24.04")
 		instances := []*limatype.Instance{&inst1, &inst2}
 		for width := 1; width <= 120; width++ {
 			var buf bytes.Buffer
@@ -389,7 +397,7 @@ func TestTableWidth(t *testing.T) {
 				expected = max(expected, uniseg.StringWidth(strings.TrimSuffix(line, "\n")))
 			}
 			hidden := make([]bool, len(rows[0]))
-			assert.Equal(t, expected, tableWidth(rows, hidden), "dir=%q, width=%d", dir, width)
+			assert.Equal(t, expected, tableWidth(rows, hidden), "label=%q, width=%d", label, width)
 		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -68,10 +69,15 @@ func TestParseDisks(t *testing.T) {
 }
 
 func TestFmtDisk(t *testing.T) {
-	assert.Equal(t, fmtDisk(diskData), "data              10GiB       qcow2     -")
-	assert.Equal(t, fmtDisk(diskUsed), "used              1GiB        raw       default")
+	assert.Equal(t, fmtDisk(diskData), "data              10GiB       qcow2     -                 -                       -")
+	assert.Equal(t, fmtDisk(diskUsed), "used              1GiB        raw       default           -                       -")
 	long := &store.Disk{Name: "a-very-long-disk-name", Format: "raw"}
 	assert.Assert(t, strings.HasPrefix(fmtDisk(long), "a-very-long-d... "), fmtDisk(long))
+
+	created := time.Now().Add(-3 * 24 * time.Hour)
+	modified := time.Now().Add(-2 * time.Hour)
+	dated := &store.Disk{Name: "dated", Size: 2 << 30, Format: "raw", Created: &created, Modified: &modified}
+	assert.Equal(t, fmtDisk(dated), "dated             2GiB        raw       -                 3 days ago              2 hours ago")
 }
 
 func TestDisksViewRows(t *testing.T) {
@@ -294,4 +300,16 @@ echo 'time="2026-12-03T10:00:00-06:00" level=error msg="disk \"bad[1]\" does not
 func TestFmtListWarning(t *testing.T) {
 	assert.Equal(t, fmtListWarning("disk", "a"), " [yellow]limactl disk ls: a[-]")
 	assert.Equal(t, fmtListWarning("disk", "a\nb\nc"), " [yellow]limactl disk ls: a (and 2 more)[-]")
+}
+
+func TestDisksViewWidthHiding(t *testing.T) {
+	created := time.Now().Add(-3 * 24 * time.Hour)
+	modified := time.Now().Add(-2 * time.Hour)
+	d := &store.Disk{Name: "data", Size: 10 << 30, Format: "qcow2", Created: &created, Modified: &modified}
+	s, _ := newDisksTestState(t, d)
+	v := s.currentView().(*disksView)
+
+	assert.DeepEqual(t, strings.Fields(v.headerForWidth(76)), []string{"NAME", "SIZE", "FORMAT", "IN-USE-BY", "CREATED"})
+	assert.DeepEqual(t, strings.Fields(v.headerForWidth(55)), []string{"NAME", "SIZE", "FORMAT", "IN-USE-BY"})
+	assert.Equal(t, len(v.rowsForWidth(55)[0]), len("data              10GiB       qcow2     -"))
 }
