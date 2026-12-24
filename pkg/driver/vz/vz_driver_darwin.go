@@ -28,6 +28,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/blockdevice"
 	"github.com/lima-vm/lima/v2/pkg/driver"
 	"github.com/lima-vm/lima/v2/pkg/driverutil"
+	"github.com/lima-vm/lima/v2/pkg/guestagent/pid1"
 	"github.com/lima-vm/lima/v2/pkg/guestpatch/macos"
 	"github.com/lima-vm/lima/v2/pkg/hostagent/events"
 	"github.com/lima-vm/lima/v2/pkg/imgutil/nativeimgutil"
@@ -38,6 +39,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/reflectutil"
 	"github.com/lima-vm/lima/v2/pkg/sshutil"
+	"github.com/lima-vm/lima/v2/pkg/usrlocal"
 )
 
 var knownYamlProperties = []string{
@@ -54,6 +56,7 @@ var knownYamlProperties = []string{
 	"DNS",
 	"Env",
 	"Firmware",
+	"GuestInit",
 	"GuestInstallPrefix",
 	"HostResolver",
 	"Images",
@@ -97,6 +100,7 @@ type LimaVzDriver struct {
 	rosettaEnabled  bool
 	rosettaBinFmt   bool
 	diskImageFormat image.Type
+	guestInitLima   bool
 
 	machine                    *virtualMachineWrapper
 	waitSSHLocalPortAccessible <-chan any
@@ -161,6 +165,7 @@ func (l *LimaVzDriver) Configure(_ context.Context, inst *limatype.Instance) (*d
 	} else {
 		l.diskImageFormat = raw.Type
 	}
+	l.guestInitLima = guestInitLima(l.Instance.Config)
 
 	return &driver.ConfiguredDriver{
 		Driver: l,
@@ -497,6 +502,20 @@ func macOSInstallError(err error, videoDisplay string) error {
 
 func (l *LimaVzDriver) Start(ctx context.Context) (chan error, error) {
 	logrus.Infof("Starting VZ (hint: to watch the boot progress, see %#q)", filepath.Join(l.Instance.Dir, "serial*.log"))
+	if l.guestInitLima {
+		// Rewritten when the guest agent binary changes, i.e., when Lima is updated or rebuilt.
+		guestAgent, err := usrlocal.GuestAgentBinary(limatype.LINUX, *l.Instance.Config.Arch)
+		if err != nil {
+			return nil, err
+		}
+		ucd, err := os.UserCacheDir()
+		if err != nil {
+			return nil, err
+		}
+		if err := pid1.EnsureInitrdFromCache(filepath.Join(l.Instance.Dir, filenames.Initrd), guestAgent, filepath.Join(ucd, "lima", "initrd")); err != nil {
+			return nil, fmt.Errorf("failed to write the initrd for `guestInit: lima`: %w", err)
+		}
+	}
 	vm, waitSSHLocalPortAccessible, errCh, err := startVM(ctx, l.Instance, l.SSHLocalPort, l.onVsockEvent)
 	if err != nil {
 		if errors.Is(err, vz.ErrUnsupportedOSVersion) {
@@ -549,6 +568,14 @@ const gracefulStopTimeout = 30 * time.Second
 func (l *LimaVzDriver) Stop(ctx context.Context) error {
 	logrus.Info("Shutting down VZ")
 	defer l.removePIDFile()
+
+	// Lima's init (`guestInit: lima`) does not handle the stop request of VZ, so ask it over vsock.
+	if l.guestInitLima {
+		if err := pid1.Poweroff(ctx, l.dialInit); err != nil {
+			logrus.WithError(err).Warn("Failed to request the init to power off")
+		}
+		return l.waitForStopped(gracefulStopTimeout)
+	}
 
 	requested := false
 	if l.machine.CanRequestStop() {
@@ -633,6 +660,8 @@ func (l *LimaVzDriver) Info(_ context.Context) driver.Info {
 		CanRunGUI:             guiFlag,
 		RosettaEnabled:        l.rosettaEnabled,
 		RosettaBinFmt:         l.rosettaBinFmt,
+		NoCloudInit:           l.guestInitLima,
+		GuestReadyNotified:    l.guestInitLima,
 		SupportedImageFormats: []string{string(raw.Type), string(asif.Type)},
 	}
 	return info
@@ -694,4 +723,8 @@ func (l *LimaVzDriver) ForwardGuestAgent(_ context.Context) bool {
 func (l *LimaVzDriver) AdditionalSetupForSSH(_ context.Context) error {
 	<-l.waitSSHLocalPortAccessible
 	return nil
+}
+
+func (l *LimaVzDriver) dialInit() (net.Conn, error) {
+	return l.machine.dialVsock(context.Background(), pid1.ControlPort)
 }

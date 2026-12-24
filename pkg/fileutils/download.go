@@ -5,14 +5,20 @@ package fileutils
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
+	"strings"
 
+	"github.com/containerd/continuity/fs"
 	"github.com/sirupsen/logrus"
 
 	"github.com/lima-vm/lima/v2/pkg/downloader"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"github.com/lima-vm/lima/v2/pkg/localpathutil"
 )
 
 // ErrSkipped is returned when the downloader did not attempt to download the specified file.
@@ -78,4 +84,53 @@ func Errors(errs []error) error {
 		finalErr = fmt.Errorf("%v", errs)
 	}
 	return finalErr
+}
+
+// DownloadFileFromArchive downloads the archive at f.Location to the cache (f.Digest is the digest of
+// the archive), and extracts the file at member in the archive to dest. It does nothing when dest exists.
+func DownloadFileFromArchive(ctx context.Context, dest string, f limatype.File, member, description string, expectedArch limatype.Arch) error {
+	if _, err := os.Stat(dest); err == nil {
+		logrus.Debugf("file %#q already exists, skipping extracting %#q from %#q", dest, member, f.Location)
+		return nil
+	}
+	archive, err := DownloadFile(ctx, "", f, false, description+" archive", expectedArch, nil)
+	if err != nil {
+		return err
+	}
+	// Local archives are not copied to the cache.
+	if archive == "" && downloader.IsLocal(f.Location) {
+		if archive, err = localpathutil.Expand(strings.TrimPrefix(f.Location, "file://")); err != nil {
+			return err
+		}
+		if err := ExtractFileFromArchive(dest, archive, member); err != nil {
+			return fmt.Errorf("failed to extract %s: %w", description, err)
+		}
+		logrus.Infof("Extracted %s %#q from %#q", description, member, f.Location)
+		return nil
+	}
+	// The extracted file is cached next to the archive, as extracting it takes time
+	// (e.g., the whole archive is read again when member is a symlink to an earlier entry).
+	extracted := filepath.Join(filepath.Dir(archive), "extracted", fmt.Sprintf("%x", sha256.Sum256([]byte(member))))
+	if !isNewer(extracted, archive) {
+		if err := os.MkdirAll(filepath.Dir(extracted), 0o755); err != nil {
+			return err
+		}
+		if err := ExtractFileFromArchive(extracted, archive, member); err != nil {
+			return fmt.Errorf("failed to extract %s: %w", description, err)
+		}
+		logrus.Infof("Extracted %s %#q from %#q", description, member, f.Location)
+	}
+	// continuity attempts clonefile, so that the copy takes no time on APFS.
+	return fs.CopyFile(dest, extracted)
+}
+
+// isNewer reports whether path exists and is newer than ref, e.g., when the archive in the cache
+// has not been downloaded again since the file was extracted from it.
+func isNewer(path, ref string) bool {
+	st, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	refSt, err := os.Stat(ref)
+	return err == nil && st.ModTime().After(refSt.ModTime())
 }

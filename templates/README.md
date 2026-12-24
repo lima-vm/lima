@@ -125,6 +125,8 @@ For running macOS guests, you need a macOS host that is same or newer than the g
 
 See <https://lima-vm.io/docs/examples/ai/>.
 
+- [`experimental/ubuntu-microvm`](./experimental/ubuntu-microvm.yaml): a microVM for short-lived sandboxes, booting in about half a second (vz only)
+
 ### Optional feature enablers
 
 - [`experimental/vnc`](./experimental/vnc.yaml): use vnc display and xorg server

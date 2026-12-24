@@ -198,7 +198,8 @@ func (w *syncWriter) flush() {
 func initLogrus(stderr io.Writer) {
 	logrus.SetOutput(stderr)
 	// JSON logs are parsed in pkg/hostagent/events.Watcher()
-	logrus.SetFormatter(new(logrus.JSONFormatter))
+	// Sub-second timestamps make the boot timeline in ha.stderr.log measurable.
+	logrus.SetFormatter(&logrus.JSONFormatter{TimestampFormat: time.RFC3339Nano})
 	// HostAgent logging is one level more verbose than the start command itself
 	if logrus.GetLevel() == logrus.DebugLevel {
 		logrus.SetLevel(logrus.TraceLevel)
