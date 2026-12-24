@@ -174,20 +174,15 @@ func (d heldAtClose) Close() error {
 
 func TestLockedDeviceClose(t *testing.T) {
 	t.Setenv("LIMA_HOME", t.TempDir())
-	for _, revoked := range []bool{false, true} {
-		f, err := lockBusid(testBusid, "vm1")
-		assert.NilError(t, err)
-		calls, held := 0, false
-		d := &lockedDevice{Device: heldAtClose{held: &held}, lock: f, holder: "vm1", reenumerate: func() { calls++ }}
-		if revoked {
-			assert.NilError(t, f.Truncate(0))
-		}
-		assert.NilError(t, d.Close())
-		assert.Equal(t, calls == 1, revoked, "re-enumerate after Revoke only")
-		assert.Assert(t, held, "next holder could open a device still in use")
-		_, held = Holder(testBusid)
-		assert.Assert(t, !held)
-	}
+	f, err := lockBusid(testBusid, "vm1")
+	assert.NilError(t, err)
+	calls, held := 0, false
+	d := &lockedDevice{Device: heldAtClose{held: &held}, lock: f, holder: "vm1", reenumerate: func() { calls++ }}
+	assert.NilError(t, d.Close())
+	assert.Equal(t, calls, 1)
+	assert.Assert(t, held, "next holder could open a device still in use")
+	_, held = Holder(testBusid)
+	assert.Assert(t, !held)
 }
 
 func TestRevokeLeavesNextHolder(t *testing.T) {

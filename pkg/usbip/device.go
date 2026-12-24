@@ -39,6 +39,9 @@ type Device interface {
 type Provider interface {
 	Devices() ([]DeviceInfo, error)
 	Open(busid string) (Device, error)
+	// Reuse reports whether a new session may take over dev, still open, from the one it replaces.
+	// If not, the server closes dev and calls Open.
+	Reuse(dev Device) bool
 	// Unplugged is called when a session of busid ends because its device is gone.
 	Unplugged(busid string)
 }

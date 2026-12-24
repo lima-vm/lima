@@ -1026,6 +1026,8 @@ type testProvider struct {
 	mu  sync.Mutex
 	log []string
 	dev Device
+	// reuse lets a new session take the device of the one it replaces.
+	reuse bool
 }
 
 func (p *testProvider) record(s string) {
@@ -1049,6 +1051,13 @@ func (p *testProvider) Open(string) (Device, error) {
 		dev = fakeDev{}
 	}
 	return &loggedDev{Device: dev, p: p}, nil
+}
+
+func (p *testProvider) Reuse(Device) bool {
+	if p.reuse {
+		p.record("reuse")
+	}
+	return p.reuse
 }
 
 func (p *testProvider) Unplugged(busid string) { p.record("unplugged " + busid) }
@@ -1108,6 +1117,34 @@ func TestReimportSupersedesStaleSession(t *testing.T) {
 	assert.DeepEqual(t, p.events(), []string{"open", "close", "open", "close"})
 }
 
+// Only one of the racing imports gets the device, and none may leave it open.
+func TestRacingReimportsLeaveNoDeviceOpen(t *testing.T) {
+	p := &testProvider{reuse: true}
+	s := NewServer(p)
+	var wg sync.WaitGroup
+	for range 200 {
+		wg.Go(func() {
+			c, srv := net.Pipe()
+			go func() {
+				_ = writeOpHeader(c, opReqImport, 0)
+				_, _ = c.Write(append([]byte("1-1"), make([]byte, 29)...))
+				_, _ = readOpHeader(c)
+				_ = c.Close()
+			}()
+			_ = s.Serve(t.Context(), srv)
+			_ = srv.Close()
+		})
+	}
+	wg.Wait()
+	open := 0
+	for _, e := range p.events() {
+		open += map[string]int{"open": 1, "close": -1}[e]
+		assert.Assert(t, open == 0 || open == 1, "%d devices open", open)
+	}
+	assert.Equal(t, open, 0)
+	assert.Equal(t, len(s.left)+len(s.sessions), 0)
+}
+
 func TestReimportOfOtherBusidLeavesSession(t *testing.T) {
 	p := &testProvider{}
 	s := NewServer(p)
@@ -1125,7 +1162,7 @@ func TestReimportRefusedWhenOldSessionWedged(t *testing.T) {
 	t.Cleanup(func() { supersedeWait = 10 * time.Second })
 	hook := logrustest.NewGlobal()
 	dev := newGateDev()
-	p := &testProvider{dev: dev}
+	p := &testProvider{dev: dev, reuse: true}
 	s := NewServer(p)
 
 	c1, _, done1 := importBusid(t, s, "1-1")
@@ -1139,6 +1176,8 @@ func TestReimportRefusedWhenOldSessionWedged(t *testing.T) {
 
 	close(dev.release)
 	_ = sessionEnd(t, done1)
+	// No import waits for the device any more.
+	assert.DeepEqual(t, p.events(), []string{"open", "close"})
 	_, status, _ = importBusid(t, s, "1-1")
 	assert.Equal(t, status, uint32(0))
 }

@@ -179,10 +179,10 @@ func (d *lockedDevice) Gone() bool {
 	return readHolder(d.lock) != d.holder || d.Device.Gone()
 }
 
+// Close gives the device back to the macOS drivers, which match it only after a re-enumeration.
 func (d *lockedDevice) Close() error {
 	defer d.lock.Close()
-	// Only after Revoke: a reboot takeover needs this registry entry, because the grant names it.
-	if readHolder(d.lock) != d.holder {
+	if !d.Device.Gone() {
 		d.reenumerate()
 	}
 	return d.Device.Close()

@@ -1,0 +1,297 @@
+//go:build darwin && cgo
+
+// SPDX-FileCopyrightText: Copyright The Lima Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package usbip
+
+import (
+	"context"
+	"errors"
+	"math"
+	"os"
+	"path/filepath"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"gotest.tools/v3/assert"
+	"gotest.tools/v3/poll"
+)
+
+// grantedHost has two granted devices. To open one fails with openErr, if any.
+func grantedHost(t *testing.T, openErr ...error) (*HostProvider, *fakeHost, []DeviceInfo) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("LIMA_HOME", home)
+	inst := filepath.Join(home, "vm1")
+	assert.NilError(t, os.Mkdir(inst, 0o700))
+	old := diskutil
+	t.Cleanup(func() { diskutil = old })
+	diskutil = func(context.Context, string, string) ([]byte, error) { return nil, nil }
+
+	infos := []DeviceInfo{
+		{BusID: testBusid, Vendor: 0x0403, Product: 0x6015, RegistryID: 1},
+		{BusID: "2-0x02100000", Vendor: 0x0403, Product: 0x6015, RegistryID: 2},
+	}
+	p, h := newFakeProvider(inst, errors.Join(openErr...), infos...)
+	assert.NilError(t, WriteAllowlist(inst, []AllowEntry{EntryFor(infos[0]), EntryFor(infos[1])}))
+	return p, h, infos
+}
+
+func dropGrant(t *testing.T, p *HostProvider, info DeviceInfo) {
+	t.Helper()
+	assert.NilError(t, UpdateAllowlist(p.instDir, func(l []AllowEntry) []AllowEntry { return RemoveEntry(l, EntryFor(info)) }))
+}
+
+func TestProviderServesGrantedDeviceOnly(t *testing.T) {
+	// The same model twice, so only the busid tells them apart.
+	p, h, infos := grantedHost(t)
+	dropGrant(t, p, infos[1])
+	var calls []string
+	diskutil = func(_ context.Context, verb, disk string) ([]byte, error) {
+		assert.Equal(t, h.opens, 0, "%s after the open", verb)
+		calls = append(calls, verb+" "+disk)
+		return nil, nil
+	}
+
+	list, err := p.Devices()
+	assert.NilError(t, err)
+	assert.DeepEqual(t, list, infos[:1])
+
+	// The guest picks the busid, so it must not reach a path before it matches a granted device.
+	for busid, want := range map[string]string{infos[1].BusID: "not permitted", "/../../evil": "not found on host"} {
+		_, err = p.Open(busid)
+		assert.ErrorContains(t, err, want)
+		path, err := lockPath(busid)
+		assert.NilError(t, err)
+		_, err = os.Stat(path)
+		assert.Assert(t, os.IsNotExist(err), path)
+	}
+	assert.Equal(t, len(calls), 0)
+
+	d, err := p.Open(testBusid)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, calls, []string{"unmountDisk disk0"})
+	name, _ := Holder(testBusid)
+	assert.Equal(t, name, "vm1")
+	assert.NilError(t, d.Close())
+}
+
+// Unmounting a disk in Open may take longer than the handshake.
+func TestSlowUnmountStillGetsReply(t *testing.T) {
+	setHandshakeWait(t, 200*time.Millisecond)
+	p, _, _ := grantedHost(t)
+	diskutil = func(context.Context, string, string) ([]byte, error) {
+		time.Sleep(2 * handshakeWait)
+		return nil, nil
+	}
+	c, status, done := importBusid(t, NewServer(p), testBusid)
+	assert.Equal(t, status, uint32(0))
+	assert.NilError(t, c.Close())
+	assert.NilError(t, sessionEnd(t, done))
+}
+
+// Nothing else mounts the volumes again, and the hostagent exits soon after a VM stop.
+func TestFailedOpenRemountsDisks(t *testing.T) {
+	all := []string{"unmountDisk disk4", "unmountDisk disk5", "mountDisk disk4", "mountDisk disk5"}
+	for name, tc := range map[string]struct {
+		unmount    time.Duration // how long diskutil needs for disk5
+		unmountErr error
+		openErr    []error
+		want       []string
+		took       time.Duration
+	}{
+		"unmount refused": {unmountErr: errors.New("busy"), want: all},
+		// Killed, so macOS may still be unmounting disk5.
+		"unmount hangs": {unmount: time.Hour, want: all[:3], took: time.Minute},
+		"open fails":    {openErr: []error{errors.New("no interface")}, want: all},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p, h, _ := grantedHost(t, tc.openErr...)
+				h.ports[0].disks = []string{"disk4", "disk5"}
+				var calls []string
+				diskutil = func(ctx context.Context, verb, disk string) ([]byte, error) {
+					call := verb + " " + disk
+					calls = append(calls, call)
+					select {
+					case <-time.After(map[string]time.Duration{"unmountDisk disk5": tc.unmount}[call]):
+					case <-ctx.Done():
+						return nil, ctx.Err()
+					}
+					if call == "unmountDisk disk5" {
+						return nil, tc.unmountErr
+					}
+					return nil, nil
+				}
+				start := time.Now()
+				_, err := p.Open(testBusid)
+				assert.Assert(t, err != nil)
+				assert.DeepEqual(t, calls, tc.want)
+				assert.Equal(t, time.Since(start), tc.took)
+				_, held := Holder(testBusid)
+				assert.Assert(t, !held)
+			})
+		})
+	}
+}
+
+func TestCloseHandsDeviceBack(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before  func(t *testing.T, p *HostProvider, h *fakeHost, info DeviceInfo)
+		reenums int
+		grant   uint64 // registry ID that the grant names in the end
+	}{
+		"guest ends session": {func(*testing.T, *HostProvider, *fakeHost, DeviceInfo) {}, 1, 101},
+		"replugged":          {func(_ *testing.T, _ *HostProvider, h *fakeHost, _ DeviceInfo) { h.replug(0) }, 0, 1},
+		"detached":           {func(t *testing.T, p *HostProvider, _ *fakeHost, info DeviceInfo) { t.Helper(); dropGrant(t, p, info) }, 1, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, h, infos := grantedHost(t)
+			var calls []string
+			diskutil = func(_ context.Context, verb, disk string) ([]byte, error) {
+				_, held := Holder(testBusid)
+				assert.Assert(t, held, "%s without the lock", verb)
+				calls = append(calls, verb+" "+disk)
+				return nil, nil
+			}
+			d, err := p.Open(testBusid)
+			assert.NilError(t, err)
+			tc.before(t, p, h, infos[0])
+			assert.NilError(t, d.Close())
+
+			_, held := Holder(testBusid)
+			assert.Assert(t, !held)
+			assert.Equal(t, int(fakeStats().reenums), tc.reenums)
+			want := []string{"unmountDisk disk0"}
+			assert.DeepEqual(t, calls, want)
+
+			grants := []AllowEntry{EntryFor(infos[1])}
+			if tc.grant != 0 {
+				infos[0].RegistryID = tc.grant
+				grants = []AllowEntry{EntryFor(infos[0]), EntryFor(infos[1])}
+			}
+			list, err := ReadAllowlist(p.instDir)
+			assert.NilError(t, err)
+			assert.DeepEqual(t, list, grants)
+		})
+	}
+}
+
+// Both the re-enumerated device and one that is plugged in instead get a new registry entry at the same busid.
+func TestReplugDuringHandBackEndsGrant(t *testing.T) {
+	for name, tc := range map[string]struct {
+		unknownPort bool
+		replug      func(h *fakeHost) // runs after Close checked that the device is still the granted one
+	}{
+		"before re-enumeration": {false, func(h *fakeHost) { h.replug(0) }},
+		"after re-enumeration": {false, func(h *fakeHost) {
+			h.away = math.MaxInt // so the re-enumerated device is not back before the replug
+			time.AfterFunc(100*time.Millisecond, func() { h.replug(0) })
+		}},
+		"unknown port": {true, func(h *fakeHost) { h.replug(0) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, h, _ := grantedHost(t)
+			if tc.unknownPort {
+				p.conn = func(string) portConn { return portConn{} }
+			}
+			d, err := p.Open(testBusid)
+			assert.NilError(t, err)
+			l := d.(*lockedDevice)
+			reenumerate := l.reenumerate
+			l.reenumerate = func() { tc.replug(h); reenumerate() }
+			assert.NilError(t, d.Close())
+			_, err = p.Open(testBusid)
+			assert.ErrorContains(t, err, "not permitted")
+		})
+	}
+}
+
+// A rebooted guest imports its device again while the old session still runs.
+func TestRebootedGuestKeepsDevice(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before func(t *testing.T, p *HostProvider, h *fakeHost, info DeviceInfo)
+		status uint32
+		opens  int
+	}{
+		"same device": {func(*testing.T, *HostProvider, *fakeHost, DeviceInfo) {}, 0, 1},
+		// macOS drivers have these two, so Open must unmount the volumes and try again.
+		"not opened": {func(_ *testing.T, _ *HostProvider, h *fakeHost, _ DeviceInfo) { h.ports[0].dev.opened = false }, 0, 2},
+		"volume mounted again": {func(_ *testing.T, _ *HostProvider, h *fakeHost, _ DeviceInfo) {
+			h.ports[0].dev.mounted = func() bool { return true }
+		}, 0, 2},
+		"replugged, allowed by the YAML": {func(t *testing.T, p *HostProvider, h *fakeHost, _ DeviceInfo) {
+			t.Helper()
+			assert.NilError(t, WriteAllowlist(p.instDir, []AllowEntry{{VendorID: "0403", ProductID: "6015"}}))
+			h.replug(0)
+		}, 0, 2},
+		"detached": {func(t *testing.T, p *HostProvider, _ *fakeHost, info DeviceInfo) { t.Helper(); dropGrant(t, p, info) }, 1, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, h, infos := grantedHost(t)
+			s := NewServer(p)
+			_, status, done1 := importBusid(t, s, testBusid)
+			assert.Equal(t, status, uint32(0))
+			tc.before(t, p, h, infos[0])
+			c2, status, done2 := importBusid(t, s, testBusid)
+			assert.Equal(t, status, tc.status)
+			_ = sessionEnd(t, done1)
+			assert.Equal(t, h.opens, tc.opens)
+
+			assert.NilError(t, c2.Close())
+			_ = sessionEnd(t, done2)
+			_, held := Holder(testBusid)
+			assert.Assert(t, !held)
+		})
+	}
+}
+
+// A guest asks only once, so it must not miss a device that is on its way back.
+func TestGuestWaitsForHandBack(t *testing.T) {
+	for name, ask := range map[string]func(t *testing.T, p *HostProvider, s *Server){
+		"list": func(t *testing.T, p *HostProvider, _ *Server) {
+			t.Helper()
+			list, err := p.Devices()
+			assert.NilError(t, err)
+			assert.Equal(t, len(list), 2)
+		},
+		"import": func(t *testing.T, _ *HostProvider, s *Server) {
+			t.Helper()
+			c, status, done := importBusid(t, s, testBusid)
+			assert.Equal(t, status, uint32(0))
+			assert.NilError(t, c.Close())
+			assert.NilError(t, sessionEnd(t, done))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, _, _ := grantedHost(t)
+			s := NewServer(p)
+			c, status, done := importBusid(t, s, testBusid)
+			assert.Equal(t, status, uint32(0))
+			assert.NilError(t, c.Close())
+			poll.WaitOn(t, func(poll.LogT) poll.Result {
+				if fakeStats().reenums > 0 {
+					return poll.Success()
+				}
+				return poll.Continue("not re-enumerated yet")
+			}, poll.WithDelay(time.Millisecond))
+			ask(t, p, s)
+			assert.NilError(t, sessionEnd(t, done))
+		})
+	}
+}
+
+// At VM stop, slow devices must not add up: the hostagent exits before the last ones are handed back.
+func TestStopEndsHandBackWait(t *testing.T) {
+	p, h, _ := grantedHost(t)
+	d, err := p.Open(testBusid)
+	assert.NilError(t, err)
+	h.away = math.MaxInt
+	start := time.Now()
+	time.AfterFunc(50*time.Millisecond, p.HandBack)
+	assert.NilError(t, d.Close())
+	assert.Assert(t, time.Since(start) < reenumerateWait/2)
+	assert.Equal(t, int(fakeStats().reenums), 1)
+}
