@@ -138,7 +138,12 @@ func startVM(ctx context.Context, inst *limatype.Instance, sshLocalPort int, onV
 		return nil, nil, nil, err
 	}
 
-	err = machine.Start()
+	statePath := filepath.Join(inst.Dir, filenames.VzMachineState)
+	if osutil.FileExists(statePath) {
+		err = resumeVM(machine, statePath)
+	} else {
+		err = machine.Start()
+	}
 	if err != nil {
 		stopStateNotify()
 		retainedFDs.CloseAll()
@@ -149,6 +154,7 @@ func startVM(ctx context.Context, inst *limatype.Instance, sshLocalPort int, onV
 	signals := newStartSignals()
 
 	go func() {
+		runningInitialized := false
 		// Handle errors via errCh and handle stop vm during context close
 		defer func() {
 			stopStateNotify()
@@ -165,6 +171,11 @@ func startVM(ctx context.Context, inst *limatype.Instance, sshLocalPort int, onV
 			case newState := <-stateCh:
 				switch newState {
 				case vz.VirtualMachineStateRunning:
+					if runningInitialized {
+						logrus.Info("[VZ] - vm state change: running (resumed)")
+						break
+					}
+					runningInitialized = true
 					pidFile := filepath.Join(inst.Dir, filenames.PIDFile(*inst.Config.VMType))
 					if _, err := os.Stat(pidFile); err == nil {
 						signals.fail(fmt.Errorf("pidfile %#q already exists", pidFile))

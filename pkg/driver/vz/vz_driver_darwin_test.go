@@ -129,3 +129,30 @@ func TestMacOSInstallError(t *testing.T) {
 		assert.Equal(t, strings.Contains(err.Error(), "hint:"), tc.wantHint, "%v, %s", tc.err, tc.display)
 	}
 }
+
+func TestInspectStatusSuspended(t *testing.T) {
+	dir := t.TempDir()
+	vmType := limatype.VZ
+	inst := &limatype.Instance{
+		Dir:    dir,
+		Config: &limatype.LimaYAML{VMType: &vmType},
+	}
+	l := &LimaVzDriver{Instance: inst}
+
+	// No state file -> empty status (falls back to PID inspection).
+	assert.Equal(t, l.InspectStatus(t.Context(), inst), "")
+
+	// State file present and no PIDs -> StatusSuspended.
+	statePath := filepath.Join(dir, filenames.VzMachineState)
+	assert.NilError(t, os.WriteFile(statePath, []byte("state"), 0o600))
+	assert.Equal(t, l.InspectStatus(t.Context(), inst), string(limatype.StatusSuspended))
+
+	// StatusBroken -> does not overwrite with StatusSuspended.
+	inst.Status = limatype.StatusBroken
+	assert.Equal(t, l.InspectStatus(t.Context(), inst), "")
+
+	// HostAgentPID present -> does not report StatusSuspended.
+	inst.Status = limatype.StatusUnknown
+	inst.HostAgentPID = 12345
+	assert.Equal(t, l.InspectStatus(t.Context(), inst), "")
+}

@@ -16,6 +16,9 @@ import (
 // ErrDriverNotScreenshotter is returned when the active driver does not implement Screenshotter.
 var ErrDriverNotScreenshotter = errors.New("driver does not support screenshots")
 
+// ErrDriverNotSuspender is returned when the active driver does not implement Suspender.
+var ErrDriverNotSuspender = errors.New("driver does not support suspend")
+
 // ErrNoDisplay is returned when the VM has no display configured.
 var ErrNoDisplay = errors.New("no display configured")
 
@@ -37,6 +40,12 @@ type GuestSSHHostKeysReader interface {
 	// GuestSSHHostKeys returns the SSH host public keys of the guest in the authorized_keys format.
 	// The result is empty, without an error, when the guest has not generated the keys yet.
 	GuestSSHHostKeys(ctx context.Context) ([]byte, error)
+}
+
+// Suspender is an optional interface for drivers that can suspend VM state to disk.
+type Suspender interface {
+	// Suspend pauses the VM, persists its state to disk, and terminates the VM process.
+	Suspend(ctx context.Context) error
 }
 
 // Lifecycle defines basic lifecycle operations.
@@ -159,6 +168,8 @@ type Info struct {
 type DriverFeatures struct {
 	// CanRunGUI reports that the driver can display a GUI via RunGUI.
 	CanRunGUI bool `json:"canRunGui,omitempty"`
+	// CanSuspend reports that the driver implements Suspender.
+	CanSuspend bool `json:"canSuspend,omitempty"`
 	// DynamicSSHAddress reports that the SSH address is not known until after
 	// Start, so the host agent re-queries SSHAddress once the VM is running.
 	DynamicSSHAddress bool `json:"dynamicSSHAddress"`
