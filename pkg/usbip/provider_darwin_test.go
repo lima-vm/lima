@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -150,6 +151,11 @@ func TestCloseHandsDeviceBack(t *testing.T) {
 		"detached":           {func(t *testing.T, p *HostProvider, _ *fakeHost, info DeviceInfo) { t.Helper(); dropGrant(t, p, info) }, 1, 0, false},
 		// A re-enumeration would lose the dirty cache. Without one, macOS does not mount what Open unmounted.
 		"volume mounted again": {func(_ *testing.T, _ *HostProvider, h *fakeHost, _ DeviceInfo) { h.ports[0].dev.mounted = mounted }, 0, 1, true},
+		// Another device may have the old name now.
+		"disk has a new name": {func(_ *testing.T, _ *HostProvider, h *fakeHost, _ DeviceInfo) {
+			h.ports[0].dev.mounted = mounted
+			h.ports[0].disks = []string{"disk9"}
+		}, 0, 1, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, h, infos := grantedHost(t)
@@ -173,6 +179,7 @@ func TestCloseHandsDeviceBack(t *testing.T) {
 				want = append(want, "mountDisk disk0")
 			}
 			assert.DeepEqual(t, calls, want)
+			assert.Assert(t, h.asked[0] && !slices.Contains(h.asked[1:], true), "Open lists mounted disks, the hand-back all of them")
 
 			grants := []AllowEntry{EntryFor(infos[1])}
 			if tc.grant != 0 {

@@ -77,8 +77,8 @@ int hasOpenMedia(io_service_t svc) {
 }
 
 // Writes the BSD names of the whole-disk IOMedia below svc into buf, separated by spaces.
-// Disks with nothing mounted are left out, so that a failed import does not mount them.
-void mountedDisks(io_service_t svc, char *buf, size_t len) {
+// With mountedOnly, disks with nothing mounted are left out, so that a failed import does not mount them.
+void usbDisks(io_service_t svc, bool mountedOnly, char *buf, size_t len) {
     buf[0] = 0;
     io_iterator_t iter;
     if (IORegistryEntryCreateIterator(svc, kIOServicePlane, kIORegistryIterateRecursively, &iter) != KERN_SUCCESS) return;
@@ -86,7 +86,7 @@ void mountedDisks(io_service_t svc, char *buf, size_t len) {
         if (!IOObjectConformsTo(o, "IOMedia")) continue;
         CFTypeRef whole = regProp(o, "Whole"), name = regProp(o, "BSD Name");
         // A disk without a partition map is its own leaf.
-        if (whole == kCFBooleanTrue && name && CFGetTypeID(name) == CFStringGetTypeID() && (isOpenLeaf(o) || hasOpenMedia(o))) {
+        if (whole == kCFBooleanTrue && name && CFGetTypeID(name) == CFStringGetTypeID() && (!mountedOnly || isOpenLeaf(o) || hasOpenMedia(o))) {
             if (buf[0]) strlcat(buf, " ", len);
             size_t n = strlen(buf);
             CFStringGetCString(name, buf + n, len - n, kCFStringEncodingUTF8);

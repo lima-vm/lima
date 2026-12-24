@@ -439,6 +439,7 @@ type fakeHost struct {
 	mu    sync.Mutex
 	away  int // how many enumerations miss a device after its re-enumeration
 	opens int
+	asked []bool // mountedOnly of each disk listing
 	ports []*fakePort
 	infos map[C.io_service_t]DeviceInfo // old entries too
 }
@@ -510,9 +511,10 @@ func newFakeProvider(instDir string, openErr error, infos ...DeviceInfo) (*HostP
 		i := slices.IndexFunc(h.ports, func(p *fakePort) bool { return h.infos[p.svc].BusID == busid })
 		return portConn{uint64(i + 1), h.ports[i].connects}
 	}
-	p.disks = func(svc C.io_service_t) []string {
+	p.disks = func(svc C.io_service_t, mountedOnly bool) []string {
 		h.mu.Lock()
 		defer h.mu.Unlock()
+		h.asked = append(h.asked, mountedOnly)
 		if i := port(svc); i >= 0 {
 			return slices.Clone(h.ports[i].disks)
 		}

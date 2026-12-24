@@ -36,7 +36,7 @@ type HostProvider struct {
 	// Replaced by the fake backend.
 	services func() ([]C.io_service_t, error)
 	info     func(svc C.io_service_t) (DeviceInfo, bool)
-	disks    func(svc C.io_service_t) []string
+	disks    func(svc C.io_service_t, mountedOnly bool) []string
 	conn     func(busid string) portConn
 	open     func(svc C.io_service_t, info DeviceInfo) (*iokitDevice, error)
 }
@@ -46,7 +46,7 @@ var _ Provider = (*HostProvider)(nil)
 func NewProvider(instDir string) *HostProvider {
 	return &HostProvider{
 		instDir:  instDir,
-		services: usbServices, info: readInfo, disks: mountedDisks, conn: readPortConn, open: openService,
+		services: usbServices, info: readInfo, disks: usbDisks, conn: readPortConn, open: openService,
 	}
 }
 
@@ -85,7 +85,7 @@ func (p *HostProvider) Open(busid string) (Device, error) {
 		if err != nil {
 			return nil, err
 		}
-		disks := p.disks(svc)
+		disks := p.disks(svc, true)
 		if err := unmountDisks(disks, busid); err != nil {
 			_ = lock.Close()
 			return nil, err
@@ -107,9 +107,12 @@ func (p *HostProvider) Open(busid string) (Device, error) {
 				}
 				p.handBacks.RUnlock()
 				// Before Close frees the lock, or the next session would find its volumes mounted.
-				// After SET_CONFIGURATION the disks are gone, and another device may have their names.
-				if !back && !g.detached {
-					remountDisks(disks, busid, handBackRemountWait)
+				// Only the disks that the device still has: the others went with its macOS drivers, and another
+				// device may have their names.
+				if !back {
+					left := p.disks(g.service, false)
+					remountDisks(slices.DeleteFunc(disks, func(d string) bool { return !slices.Contains(left, d) }),
+						busid, handBackRemountWait)
 				}
 			},
 		}, nil

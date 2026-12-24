@@ -168,9 +168,10 @@ func list(services func() ([]C.io_service_t, error), read func(C.io_service_t) (
 	return out, nil
 }
 
-func mountedDisks(svc C.io_service_t) []string {
+// usbDisks lists the disks of a device: all of them, or only those with a mounted volume.
+func usbDisks(svc C.io_service_t, mountedOnly bool) []string {
 	var buf [256]C.char
-	C.mountedDisks(svc, &buf[0], C.size_t(len(buf)))
+	C.usbDisks(svc, C.bool(mountedOnly), &buf[0], C.size_t(len(buf)))
 	return strings.Fields(C.GoString(&buf[0]))
 }
 
@@ -192,8 +193,6 @@ type iokitDevice struct {
 	ptr     **C.IOUSBDeviceInterface320
 	service C.io_service_t
 	opened  bool
-	// SET_CONFIGURATION removed the macOS drivers, and the disks that Open unmounted with them.
-	detached bool
 
 	// Replaced by the fake backend.
 	nubs     func() []**C.IOUSBInterfaceInterface300
@@ -424,7 +423,6 @@ func (g *iokitDevice) setConfiguration(ctx context.Context, num uint8) error {
 	// SetConfiguration terminates every macOS driver, and that loses a mounted volume's dirty cache.
 	if g.opened && !g.mounted() {
 		g.releaseLocked()
-		g.detached = true
 		if err := g.reconfigure(num); err != nil {
 			// A second request to a hung or gone device, or after a cancel, only holds up the session.
 			if ctx.Err() != nil || errors.Is(err, urbErrno(errnoETIME)) || errors.Is(err, ErrDeviceGone) {

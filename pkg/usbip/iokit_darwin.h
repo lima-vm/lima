@@ -10,7 +10,7 @@ kern_return_t usbDeviceIterator(io_iterator_t *iter);
 int regUint(io_service_t svc, const char *key, uint32_t *out);
 void regString(io_service_t svc, const char *key, char *buf, int size);
 int hasOpenMedia(io_service_t svc);
-void mountedDisks(io_service_t svc, char *buf, size_t len);
+void usbDisks(io_service_t svc, bool mountedOnly, char *buf, size_t len);
 int portConnects(uint32_t locationID, uint64_t *port, uint64_t *connects);
 IOUSBDeviceInterface320** openDeviceInterface(io_service_t svc);
 int deviceOpen(IOUSBDeviceInterface320 **dev);
