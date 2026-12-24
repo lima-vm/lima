@@ -1,4 +1,13 @@
 version: 2
+{{- if not .Networks}}
+# There is no network device, or only a disconnected one (krunkit).
+# - An optional interface keeps netplan from letting systemd-networkd-wait-online.service block the boot for 2 minutes.
+# - A static address keeps NetworkManager from trying DHCP on the disconnected device, which blocks the boot for 1 minute.
+ethernets:
+  {{.SlirpNICName}}:
+    optional: true
+    addresses: ["169.254.1.1/32"]
+{{- else}}
 ethernets:
   {{- range $nw := .Networks}}
   {{$nw.Interface}}:
@@ -20,3 +29,4 @@ ethernets:
       {{- end }}
     {{- end }}
   {{- end }}
+{{- end}}

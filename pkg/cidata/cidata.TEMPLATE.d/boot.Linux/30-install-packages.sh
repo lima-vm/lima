@@ -38,6 +38,12 @@ if [ "${LIMA_CIDATA_SKIP_DEFAULT_DEPENDENCY_RESOLUTION}" = 1 ]; then
 	exit 0
 fi
 
+# The gateway is empty when networking is disabled.
+if [ -z "${LIMA_CIDATA_SLIRP_GATEWAY}" ]; then
+	echo "Networking is disabled, skipping regular dependency installation"
+	exit 0
+fi
+
 REMOUNT_VIRTIOFS=0
 RELOAD_NETFILTER_MODULES=0
 INSTALL_SYSTEMD_PAM=0

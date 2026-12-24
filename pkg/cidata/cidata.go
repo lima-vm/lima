@@ -184,7 +184,11 @@ func templateArgs(ctx context.Context, bootScripts bool, instDir, name string, i
 	var subnet net.IP
 	var err error
 
-	if firstUsernetIndex != -1 {
+	networkEnabled := limayaml.NetworkEnabled(instConfig)
+	switch {
+	case !networkEnabled:
+		// The SLIRP addresses are left empty.
+	case firstUsernetIndex != -1:
 		usernetName := instConfig.Networks[firstUsernetIndex].Lima
 		subnet, err = usernet.Subnet(usernetName)
 		if err != nil {
@@ -192,7 +196,7 @@ func templateArgs(ctx context.Context, bootScripts bool, instDir, name string, i
 		}
 		args.SlirpGateway = usernet.GatewayIP(subnet)
 		args.SlirpDNS = usernet.GatewayIP(subnet)
-	} else {
+	default:
 		subnet, _, err = net.ParseCIDR(networks.SlirpNetwork)
 		if err != nil {
 			return nil, err
@@ -316,7 +320,9 @@ func templateArgs(ctx context.Context, bootScripts bool, instDir, name string, i
 		})
 	}
 
-	args.Networks = append(args.Networks, Network{MACAddress: limayaml.MACAddress(instDir), Interface: networks.SlirpNICName, Metric: 200})
+	if networkEnabled {
+		args.Networks = append(args.Networks, Network{MACAddress: limayaml.MACAddress(instDir), Interface: networks.SlirpNICName, Metric: 200})
+	}
 	for i, nw := range instConfig.Networks {
 		if i == firstUsernetIndex {
 			continue
@@ -324,12 +330,19 @@ func templateArgs(ctx context.Context, bootScripts bool, instDir, name string, i
 		args.Networks = append(args.Networks, Network{MACAddress: nw.MACAddress, Interface: nw.Interface, Metric: *nw.Metric})
 	}
 
-	args.Env, err = setupEnv(instConfig.Env, *instConfig.PropagateProxyEnv, limayaml.HostLoopbackEnabled(instConfig), args.SlirpGateway)
-	if err != nil {
-		return nil, err
+	if networkEnabled {
+		args.Env, err = setupEnv(instConfig.Env, *instConfig.PropagateProxyEnv, limayaml.HostLoopbackEnabled(instConfig), args.SlirpGateway)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		// The guest cannot reach the host's proxies, so do not propagate them.
+		args.Env = instConfig.Env
 	}
 
 	switch {
+	case !networkEnabled:
+		// No DNS server is reachable.
 	case len(instConfig.DNS) > 0:
 		for _, addr := range instConfig.DNS {
 			args.DNSAddresses = append(args.DNSAddresses, addr.String())

@@ -202,6 +202,10 @@ func TestValidate(t *testing.T) {
 	// validateConfig also runs on deletion, which must keep working.
 	assert.NilError(t, validateConfig(t.Context(), l.Instance.Config))
 	assert.ErrorContains(t, l.Validate(t.Context()), "field `networkOpts.hostLoopback: false` is not supported for vmType: hcs")
+
+	l.Instance.Config.NetworkOpts = limatype.NetworkOpts{Enabled: new(false)}
+	assert.NilError(t, validateConfig(t.Context(), l.Instance.Config))
+	assert.ErrorContains(t, l.Validate(t.Context()), "field `networkOpts.enabled: false` is not supported for vmType: hcs")
 }
 
 func TestInfo(t *testing.T) {

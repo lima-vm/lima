@@ -4,10 +4,12 @@
 package krunkit
 
 import (
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"os/exec"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -26,6 +28,41 @@ func TestValidateRejectsHostLoopbackFalse(t *testing.T) {
 	// krunkit's netstack does not honor the option, so the refusal is all that stops a silent no-op.
 	l := &LimaKrunkitDriver{Instance: &limatype.Instance{Config: &limatype.LimaYAML{NetworkOpts: limatype.NetworkOpts{HostLoopback: new(false)}}}}
 	assert.ErrorContains(t, l.Validate(t.Context()), "`networkOpts.hostLoopback: false` is not supported in krunkit driver")
+}
+
+// Omitting the network device would make libkrun enable TSI, which gives the guest access to the host's network.
+func TestDisconnectedNetworkArgs(t *testing.T) {
+	args := disconnectedNetworkArgs(&limatype.Instance{Dir: t.TempDir()})
+	assert.Equal(t, len(args), 2)
+	assert.Equal(t, args[0], "--device")
+	assert.Assert(t, strings.HasPrefix(args[1], "virtio-net,type=unixgram,fd=3,mac="), args[1])
+}
+
+func TestDiscardSocket(t *testing.T) {
+	f, closeAll, err := newDiscardSocket()
+	assert.NilError(t, err)
+	// Far more than what fits in the socket buffer.
+	frame := make([]byte, 1514)
+	for range 10000 {
+		_, err := f.Write(frame)
+		if errors.Is(err, syscall.ENOBUFS) {
+			time.Sleep(time.Millisecond)
+			continue
+		}
+		assert.NilError(t, err)
+	}
+
+	closed := make(chan struct{})
+	go func() {
+		// Waits for the goroutine that reads the socket.
+		closeAll()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(10 * time.Second):
+		assert.Assert(t, false, "the socket is still being read after having been closed")
+	}
 }
 
 func serveUnix(t *testing.T, reply string) string {

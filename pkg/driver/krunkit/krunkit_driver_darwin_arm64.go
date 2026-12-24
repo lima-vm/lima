@@ -89,6 +89,17 @@ func (l *LimaKrunkitDriver) Start(ctx context.Context) (chan error, error) {
 		return nil, fmt.Errorf("failed to start usernet: %w", err)
 	}
 
+	useSSHOverVsock := l.Instance.Config.SSH.OverVsock != nil && *l.Instance.Config.SSH.OverVsock
+	if l.usernetClient == nil && useSSHOverVsock {
+		// There is no network to detect the SSH server with, nor to fall back to.
+		// Connections are closed until the SSH server is listening on the vsock port.
+		// This is done before starting krunkit, so that there is no VM to clean up on failure.
+		hostAddress := net.JoinHostPort(l.Instance.SSHAddress, strconv.Itoa(l.SSHLocalPort))
+		if err := serveVsockForwarder(ctx, filepath.Join(l.Instance.Dir, sshVsockSock), hostAddress); err != nil {
+			return nil, fmt.Errorf("failed to start the vsock forwarder for SSH: %w", err)
+		}
+	}
+
 	krunkitCmd, err := Cmdline(l.Instance)
 	if err != nil {
 		return nil, fmt.Errorf("failed to construct krunkit command line: %w", err)
@@ -103,10 +114,23 @@ func (l *LimaKrunkitDriver) Start(ctx context.Context) (chan error, error) {
 	}
 	krunkitCmd.Stderr = logfile
 
+	closeNIC := func() {}
+	if l.usernetClient == nil {
+		var nicFile *os.File
+		nicFile, closeNIC, err = newDiscardSocket()
+		if err != nil {
+			logfile.Close()
+			return nil, err
+		}
+		krunkitCmd.ExtraFiles = []*os.File{nicFile} // see disconnectedNetworkArgs
+	}
+
 	logrus.Infof("Starting krun VM (hint: to watch the progress, see %#q)", logPath)
 	logrus.Infof("krunkitCmd.Args: %v", krunkitCmd.Args)
 
-	if err := krunkitCmd.Start(); err != nil {
+	err = krunkitCmd.Start()
+	if err != nil {
+		closeNIC()
 		logfile.Close()
 		return nil, errors.New("failed to start krunkitCmd")
 	}
@@ -120,6 +144,7 @@ func (l *LimaKrunkitDriver) Start(ctx context.Context) (chan error, error) {
 	l.krunkitWaitCh = make(chan error, 1)
 	go func() {
 		defer func() {
+			closeNIC()
 			logfile.Close()
 			os.RemoveAll(pidPath)
 			close(l.krunkitWaitCh)
@@ -127,9 +152,11 @@ func (l *LimaKrunkitDriver) Start(ctx context.Context) (chan error, error) {
 		l.krunkitWaitCh <- krunkitCmd.Wait()
 	}()
 
-	usernetSSHLocalPort := l.SSHLocalPort
-	useSSHOverVsock := l.Instance.Config.SSH.OverVsock != nil && *l.Instance.Config.SSH.OverVsock
+	if l.usernetClient == nil {
+		return l.krunkitWaitCh, nil
+	}
 
+	usernetSSHLocalPort := l.SSHLocalPort
 	if !useSSHOverVsock {
 		logrus.Info("ssh.overVsock is false, using usernet forwarder for SSH")
 	} else if err := l.usernetClient.WaitOpeningSSHPort(ctx, l.Instance); err == nil {
@@ -410,6 +437,7 @@ func (l *LimaKrunkitDriver) Info(_ context.Context) driver.Info {
 		SkipSocketForwarding:  false,
 		CanRunGUI:             false,
 		SupportedImageFormats: []string{string(raw.Type)},
+		NoNetwork:             true,
 	}
 	return info
 }
