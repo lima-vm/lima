@@ -1,9 +1,9 @@
 # Using the aarch64 image with vmType=vz requires macOS Ventura 13.3 or later.
 images:
-- location: "https://github.com/lima-vm/alpine-lima/releases/download/v0.2.52/alpine-lima-std-3.24.4-x86_64.iso"
+- location: "https://github.com/lima-vm/alpine-lima/releases/download/v0.2.53/alpine-lima-std-3.25.1-x86_64.iso"
   arch: "x86_64"
-  digest: "sha512:5823d925800ec9dd1dd218447e44d045c3d5b5cc7a1a02b35366008249bbb7578055c63f1d892e9b3b7b71c12705b8c3b469e4eab213f33ce71f768d898415fc"
+  digest: "sha512:f5ee6c52ba53d0b26269e7e7f1e8c067d86bf26680602c2a8db873da2349ac8f06fac9d9fdbd8bf28d407e9670fd4653d0f8b77a49558130224d517f6472d65d"
 
-- location: "https://github.com/lima-vm/alpine-lima/releases/download/v0.2.52/alpine-lima-std-3.24.4-aarch64.iso"
+- location: "https://github.com/lima-vm/alpine-lima/releases/download/v0.2.53/alpine-lima-std-3.25.1-aarch64.iso"
   arch: "aarch64"
-  digest: "sha512:9253cdc1708fae793e3632e96d97397af6f960ca609001215a69a5bdac0d20c1ec665bbb0921ade1115e62ca6d334566b0dcc068cb65c07a5eed8e32da7304cf"
+  digest: "sha512:96e61c8682586f2683e34fae584aab17be76fc7f913da80ab917100593fff03986f030f314981d5020b2975260baa1d1d031a951c7bd27e03314d201c1c1bc76"

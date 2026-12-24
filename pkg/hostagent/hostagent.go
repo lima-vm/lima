@@ -34,6 +34,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/driver/external/server"
 	"github.com/lima-vm/lima/v2/pkg/driverutil"
 	"github.com/lima-vm/lima/v2/pkg/freeport"
+	"github.com/lima-vm/lima/v2/pkg/fsutil"
 	guestagentapi "github.com/lima-vm/lima/v2/pkg/guestagent/api"
 	guestagentclient "github.com/lima-vm/lima/v2/pkg/guestagent/api/client"
 	hostagentapi "github.com/lima-vm/lima/v2/pkg/hostagent/api"
@@ -327,7 +328,7 @@ func writeSSHConfigFile(sshPath, instName, instDir, instSSHAddress string, sshLo
 		return err
 	}
 	fileName := filepath.Join(instDir, filenames.SSHConfig)
-	return os.WriteFile(fileName, b.Bytes(), 0o600)
+	return fsutil.WriteFileAtomic(fileName, b.Bytes())
 }
 
 // updateSSHAddress sets the SSH address that a driver with DynamicSSHAddress only knows after
