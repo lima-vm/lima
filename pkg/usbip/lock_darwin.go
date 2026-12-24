@@ -50,19 +50,24 @@ func lockBusid(busid, holder string) (*os.File, error) {
 	}
 	// A Holder probe takes the lock for an instant, so one miss proves nothing.
 	for range 5 {
-		if err = lockutil.Flock(f, unix.LOCK_EX|unix.LOCK_NB); !errors.Is(err, unix.EWOULDBLOCK) {
+		// With the directory locked, Revoke cannot empty the file of a holder that it did not check.
+		err = lockutil.WithDirLock(filepath.Dir(path), func() error {
+			if err := lockutil.Flock(f, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+				return err
+			}
+			if err := f.Truncate(0); err != nil {
+				return err
+			}
+			_, err := f.WriteAt([]byte(holder), 0)
+			return err
+		})
+		if !errors.Is(err, unix.EWOULDBLOCK) {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	if errors.Is(err, unix.EWOULDBLOCK) {
 		err = fmt.Errorf("usb device %s is held by instance %q", busid, readHolder(f))
-	}
-	if err == nil {
-		err = f.Truncate(0)
-	}
-	if err == nil {
-		_, err = f.WriteAt([]byte(holder), 0)
 	}
 	if err != nil {
 		_ = f.Close()
@@ -134,18 +139,28 @@ func Holder(busid string) (name string, held bool) {
 
 // Revoke ends the session through its Gone poll and waits for the release.
 func Revoke(busid, holder string) error {
-	if name, held := Holder(busid); !held || name != holder {
-		return nil
-	}
 	path, err := lockPath(busid)
 	if err != nil {
 		return err
 	}
-	if err := os.Truncate(path, 0); err != nil {
+	revoked := false
+	err = lockutil.WithDirLock(filepath.Dir(path), func() error {
+		if name, held := Holder(busid); !held || name != holder {
+			return nil
+		}
+		revoked = true
+		return os.Truncate(path, 0)
+	})
+	// No directory, so nothing was ever locked.
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || !revoked {
 		return err
 	}
 	for deadline := time.Now().Add(revokeWait); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
-		if _, held := Holder(busid); !held {
+		// The file stays empty until the revoked session ends, so a name is the next holder.
+		if name, held := Holder(busid); !held || name != "" {
 			return nil
 		}
 	}

@@ -189,3 +189,43 @@ func TestLockedDeviceClose(t *testing.T) {
 		assert.Assert(t, !held)
 	}
 }
+
+func TestRevokeLeavesNextHolder(t *testing.T) {
+	t.Setenv("LIMA_HOME", t.TempDir())
+	f, err := lockBusid(testBusid, "vm1")
+	assert.NilError(t, err)
+	defer f.Close()
+	path, err := lockPath(testBusid)
+	assert.NilError(t, err)
+	dir, err := os.Open(filepath.Dir(path))
+	assert.NilError(t, err)
+	defer dir.Close()
+	assert.NilError(t, unix.Flock(int(dir.Fd()), unix.LOCK_EX))
+
+	errc := make(chan error, 1)
+	go func() { errc <- Revoke(testBusid, "vm1") }()
+	time.Sleep(50 * time.Millisecond)
+	assert.Equal(t, readHolder(f), "vm1", "Revoke emptied the file without the directory lock")
+	// vm1 ended and vm2 took the device before Revoke could act.
+	_, err = f.WriteAt([]byte("vm2"), 0)
+	assert.NilError(t, err)
+	assert.NilError(t, dir.Close())
+	assert.NilError(t, <-errc)
+	assert.Equal(t, readHolder(f), "vm2")
+}
+
+// A guest that imports again takes the lock between two polls.
+func TestRevokeEndsAtHandoff(t *testing.T) {
+	t.Setenv("LIMA_HOME", t.TempDir())
+	f, err := lockBusid(testBusid, "vm1")
+	assert.NilError(t, err)
+	defer f.Close()
+	errc := make(chan error, 1)
+	go func() { errc <- Revoke(testBusid, "vm1") }()
+	for readHolder(f) != "" {
+		time.Sleep(time.Millisecond)
+	}
+	_, err = f.WriteAt([]byte("vm1"), 0)
+	assert.NilError(t, err)
+	assert.NilError(t, <-errc)
+}
