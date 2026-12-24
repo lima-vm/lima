@@ -126,7 +126,13 @@ func (p *HostProvider) Reuse(dev Device) bool {
 		return false
 	}
 	g, ok := d.Device.(*iokitDevice)
-	return ok && g.opened && !g.mounted()
+	if !ok {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	// Reopen here, or Close would re-enumerate the device away from the Open that follows.
+	return g.reopenLocked() && !g.mounted()
 }
 
 // HandBack says that the VM stops. From here on, a session that ends does not wait for its device to come back.

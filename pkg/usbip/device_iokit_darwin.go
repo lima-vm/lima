@@ -195,6 +195,9 @@ type iokitDevice struct {
 	ptr     **C.IOUSBDeviceInterface320
 	service C.io_service_t
 	opened  bool
+	// SET_CONFIGURATION could not reopen the device. Its macOS drivers may be gone, unlike with a device that
+	// was never opened because one of them holds it.
+	lostOpen bool
 
 	// Replaced by the fake backend.
 	nubs     func() []**C.IOUSBInterfaceInterface300
@@ -247,6 +250,7 @@ func newDevice(svc C.io_service_t, devIf **C.IOUSBDeviceInterface320, info Devic
 		ret := C.deviceConfigureNoMatch(g.service, g.ptr, C.uint8_t(num), &opened)
 		// Control must know: an unopened device has no abort route.
 		g.opened = opened != 0
+		g.lostOpen = !g.opened
 		if ret != C.kIOReturnSuccess {
 			return ioReturnErr(ret)
 		}
@@ -290,15 +294,31 @@ func (g *iokitDevice) reenumerate() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	// Like setConfiguration: re-enumerating drops a mounted volume and its dirty cache.
-	if !g.opened || g.mounted() {
+	if g.mounted() {
+		return false
+	}
+	if !g.reopenLocked() {
+		if g.lostOpen {
+			logrus.Warnf("usbip: usb device %s is in use by another program, so macOS may have no drivers for it until it is plugged in again",
+				g.info.BusID)
+		}
 		return false
 	}
 	g.releaseLocked()
 	if ret := C.deviceReEnumerate(g.ptr); ret != C.kIOReturnSuccess {
-		logrus.Debugf("usbip: %s: re-enumerate: IOReturn 0x%08x", g.info.BusID, uint32(ret))
+		logrus.Warnf("usbip: usb device %s did not re-enumerate (IOReturn 0x%08x), so macOS may have no drivers for it until it is plugged in again",
+			g.info.BusID, uint32(ret))
 		return false
 	}
 	return true
+}
+
+// reopenLocked tries again to open a device that SET_CONFIGURATION could not reopen, as the other client may be gone.
+func (g *iokitDevice) reopenLocked() bool {
+	if g.lostOpen && C.deviceOpen(g.ptr) == C.kIOReturnSuccess {
+		g.opened, g.lostOpen = true, false
+	}
+	return g.opened
 }
 
 func (g *iokitDevice) releaseLocked() {

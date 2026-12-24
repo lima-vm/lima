@@ -211,6 +211,15 @@ func TestReenumerate(t *testing.T) {
 		"open":                 {func(*testing.T, *iokitDevice) {}, true},
 		"volume mounted":       {func(_ *testing.T, g *iokitDevice) { g.mounted = func() bool { return true } }, false},
 		"held by macOS driver": {func(_ *testing.T, g *iokitDevice) { g.opened = false }, false},
+		// SET_CONFIGURATION took the macOS drivers away, so only a re-enumeration brings them back.
+		"taken during SET_CONFIGURATION, free again": {func(t *testing.T, g *iokitDevice) {
+			t.Helper()
+			fakeSetDevOpenRet(exclusiveAccess)
+			assert.ErrorContains(t, g.reconfigure(1), "IOKit 0x") // no service, so IOUSBHost refuses
+			assert.Assert(t, fakeIOBlocked(syscall.SIGURG))
+			assert.Assert(t, !g.opened)
+			fakeSetDevOpenRet(0)
+		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g, err := newDevice(0, newFakeDevice(1).ptr, DeviceInfo{})
