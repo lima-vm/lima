@@ -36,7 +36,7 @@ typedef struct {
 typedef struct {
     IOReturn ioRet, openRet, devOpenRet;
     UInt32 ctrlDone;
-    int block, blocked, aborted, missAborts, slowAbortUs;
+    int block, unblock, blocked, aborted, missAborts, slowAbortUs;
     int aborts, opens, closes, clears, requests, writes, reenums, setConfigs;
     int lastAlt, lastIntf, lastPipe, lastSize;
     int completionTimeout, afterRelease, finalReleases;
@@ -66,7 +66,7 @@ static void enter(void *self) {
     if (((FakeIntf *)self)->refs <= 0) fakeState.afterRelease++;
 }
 
-// Called locked. If a block is armed, waits for an abort (1) or a timeout (2).
+// Called locked. If a block is armed, waits for an abort (1), a timeout (2) or fakeUnblock (0).
 // A timeout runs at 1/10 of real time, so tests stay quick but a busy machine does not hit it early.
 static int waitIfBlocked(UInt32 timeoutMs) {
     pthread_sigmask(SIG_BLOCK, NULL, &ioMask);
@@ -80,13 +80,13 @@ static int waitIfBlocked(UInt32 timeoutMs) {
     dl.tv_sec += ns / 1000000000L;
     dl.tv_nsec = ns % 1000000000L;
     int timedOut = 0;
-    while (!fakeState.aborted && !timedOut) {
+    while (!fakeState.unblock && !fakeState.aborted && !timedOut) {
         if (timeoutMs) timedOut = pthread_cond_timedwait(&cond, &mu, &dl) != 0;
         else pthread_cond_wait(&cond, &mu);
     }
     int r = fakeState.aborted ? 1 : timedOut ? 2 : 0;
     fakeState.blocked--;
-    fakeState.aborted = 0;
+    fakeState.aborted = fakeState.unblock = 0;
     return r;
 }
 
@@ -374,6 +374,13 @@ static void fakeLock(void) { pthread_mutex_lock(&mu); }
 
 static void fakeUnlock(void) { pthread_mutex_unlock(&mu); }
 
+static void fakeUnblock(void) {
+    pthread_mutex_lock(&mu);
+    fakeState.unblock = 1;
+    pthread_cond_broadcast(&cond);
+    pthread_mutex_unlock(&mu);
+}
+
 static int fakeIOMaskHas(int sig) {
     pthread_mutex_lock(&mu);
     int r = sigismember(&ioMask, sig);
@@ -414,6 +421,7 @@ func newFakeDevice(n int) *iokitDevice {
 		services:    func() ([]C.io_service_t, error) { return nil, errors.New("no fake registry") },
 		mounted:     func() bool { return false },
 		reconfigure: func(uint8) error { return errors.New("no fake IOUSBHost") },
+		control:     make(chan struct{}, 1),
 		ifaces:      map[uint8]**C.IOUSBInterfaceInterface300{},
 		pipes:       map[uint8]pipe{},
 		refused:     map[uint8]bool{},
@@ -572,6 +580,8 @@ func fakeSetMissAborts(n int) { fakeLocked(func(f *C.FakeState) { f.missAborts =
 func fakeSetSlowAbort(d time.Duration) {
 	fakeLocked(func(f *C.FakeState) { f.slowAbortUs = C.int(d.Microseconds()) })
 }
+
+func fakeUnblock() { C.fakeUnblock() }
 
 // fakeIOBlocked reports whether the last blocking call ran with sig blocked.
 func fakeIOBlocked(sig syscall.Signal) bool { return C.fakeIOMaskHas(C.int(sig)) == 1 }

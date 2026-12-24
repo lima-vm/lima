@@ -98,6 +98,7 @@ func TestFailedOpenRemountsDisks(t *testing.T) {
 	all := []string{"unmountDisk disk4", "unmountDisk disk5", "mountDisk disk4", "mountDisk disk5"}
 	for name, tc := range map[string]struct {
 		stop           bool          // the VM stops during the unmount of disk5
+		lost           string        // the device loses this disk during the unmount of the other one
 		unmount, mount time.Duration // how long diskutil needs for disk5 and disk4
 		unmountErr     error
 		openErr        []error
@@ -105,6 +106,9 @@ func TestFailedOpenRemountsDisks(t *testing.T) {
 		took           time.Duration
 	}{
 		"unmount refused": {unmountErr: errors.New("busy"), want: all},
+		// Another device may have the name disk4 now.
+		"disk lost":                    {lost: "disk4", unmountErr: errors.New("busy"), want: []string{all[0], all[1], all[3]}},
+		"disk lost before its unmount": {lost: "disk5", want: []string{all[0], all[2]}},
 		// Killed, so macOS may still be unmounting disk5.
 		"unmount hangs":       {unmount: time.Hour, want: all[:3], took: time.Minute},
 		"stop, unmount hangs": {stop: true, unmount: time.Hour, want: all[:3], took: stopUnmountWait},
@@ -121,6 +125,9 @@ func TestFailedOpenRemountsDisks(t *testing.T) {
 					calls = append(calls, call)
 					if call == "unmountDisk disk5" && tc.stop {
 						p.HandBack()
+					}
+					if verb == "unmountDisk" && tc.lost != "" && tc.lost != disk {
+						h.ports[0].disks = []string{disk}
 					}
 					select {
 					case <-time.After(map[string]time.Duration{"unmountDisk disk5": tc.unmount, "mountDisk disk4": tc.mount}[call]):
@@ -248,6 +255,7 @@ func TestRebootedGuestKeepsDevice(t *testing.T) {
 			h.replug(0)
 		}, 0, 2},
 		"detached": {func(t *testing.T, p *HostProvider, _ *fakeHost, info DeviceInfo) { t.Helper(); dropGrant(t, p, info) }, 1, 1},
+		"VM stops": {func(_ *testing.T, p *HostProvider, _ *fakeHost, _ DeviceInfo) { p.HandBack() }, 1, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, h, infos := grantedHost(t)

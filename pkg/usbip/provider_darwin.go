@@ -92,13 +92,15 @@ func (p *HostProvider) Open(busid string) (Device, error) {
 			return nil, err
 		}
 		disks := p.disks(svc, true)
-		if err := unmountDisks(p.stop, disks, busid); err != nil {
+		// Asked again before each mount. The opened device retains svc, so the hand-back can ask too.
+		left := func() []string { return p.disks(svc, false) }
+		if err := unmountDisks(p.stop, disks, left, busid); err != nil {
 			_ = lock.Close()
 			return nil, err
 		}
 		g, err := p.open(svc, info)
 		if err != nil {
-			remountDisks(p.stop, disks, busid, remountWait)
+			remountDisks(p.stop, disks, left, busid, remountWait)
 			_ = lock.Close()
 			return nil, err
 		}
@@ -113,12 +115,8 @@ func (p *HostProvider) Open(busid string) (Device, error) {
 				}
 				p.handBacks.RUnlock()
 				// Before Close frees the lock, or the next session would find its volumes mounted.
-				// Only the disks that the device still has: the others went with its macOS drivers, and another
-				// device may have their names.
 				if !back {
-					left := p.disks(g.service, false)
-					remountDisks(p.stop, slices.DeleteFunc(disks, func(d string) bool { return !slices.Contains(left, d) }),
-						busid, handBackRemountWait)
+					remountDisks(p.stop, disks, left, busid, handBackRemountWait)
 				}
 			},
 		}, nil
@@ -127,9 +125,10 @@ func (p *HostProvider) Open(busid string) (Device, error) {
 }
 
 // Reuse refuses a device that macOS drivers still have, so that Open unmounts its volumes and tries to open it again.
+// After the VM stop it refuses every device, as Open does.
 func (p *HostProvider) Reuse(dev Device) bool {
 	d, ok := dev.(*lockedDevice)
-	if !ok || d.Gone() || checkGrant(p.instDir, d.Info()) != nil {
+	if !ok || p.stop.Err() != nil || d.Gone() || checkGrant(p.instDir, d.Info()) != nil {
 		return false
 	}
 	g, ok := d.Device.(*iokitDevice)

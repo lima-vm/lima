@@ -206,6 +206,11 @@ type iokitDevice struct {
 	// reconfigure sets a configuration with macOS driver matching off.
 	reconfigure func(num uint8) error
 
+	// Holds one token while a control request runs: a SET_CONFIGURATION that cannot reopen the device would
+	// leave a request in flight with no timeout and no abort route. A waiting request leaves at a cancel.
+	// Not mu, as a slow request would hold up the other endpoints.
+	control chan struct{}
+
 	mu      sync.Mutex
 	ifaces  map[uint8]**C.IOUSBInterfaceInterface300
 	pipes   map[uint8]pipe // by endpoint address, active alt settings only
@@ -239,6 +244,7 @@ func newDevice(svc C.io_service_t, devIf **C.IOUSBDeviceInterface320, info Devic
 		service:  svc,
 		opened:   opened,
 		services: usbServices,
+		control:  make(chan struct{}, 1),
 		ifaces:   map[uint8]**C.IOUSBInterfaceInterface300{},
 		pipes:    map[uint8]pipe{},
 		refused:  map[uint8]bool{},
@@ -383,6 +389,13 @@ func controlSetup(setup [8]byte) (rType, request uint8, value, index uint16) {
 func (g *iokitDevice) Control(ctx context.Context, setup [8]byte, data []byte) (int, error) {
 	rType, request, value, index := controlSetup(setup)
 
+	select {
+	case g.control <- struct{}{}:
+		defer func() { <-g.control }()
+	case <-ctx.Done():
+		return 0, fmt.Errorf("control transfer: %w", ctx.Err())
+	}
+
 	// SET_CONFIGURATION, SET_INTERFACE and CLEAR_FEATURE(halt) have no abort route here.
 	// They rely on the macOS control timeout.
 	switch {
@@ -421,7 +434,7 @@ func (g *iokitDevice) Control(ctx context.Context, setup [8]byte, data []byte) (
 	// This cuts a request over 5 s on such a device, as no abort route exists there.
 	var timeout C.uint32_t
 	g.mu.Lock()
-	opened := g.opened // SET_CONFIGURATION can change it
+	opened := g.opened // a reopen can change it
 	g.mu.Unlock()
 	if !opened {
 		timeout = C.kUSBDefaultControlNoDataTimeoutMS

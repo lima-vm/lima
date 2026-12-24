@@ -124,6 +124,36 @@ func TestControlTimeLimit(t *testing.T) {
 	assert.Assert(t, limit < supersedeWait && limit < revokeWait, "limit %s", limit)
 }
 
+// A SET_CONFIGURATION that cannot reopen the device would take away the abort route of a request in flight.
+func TestControlRequestsDoNotOverlap(t *testing.T) {
+	g := newFakeDevice(1)
+	t.Cleanup(fakeUnblock)
+	g.reconfigure = func(uint8) error {
+		t.Error("SET_CONFIGURATION ran beside another request")
+		return nil
+	}
+	fakeArmBlock(0)
+	ctx, cancel := context.WithCancel(t.Context())
+	hung := make(chan error, 1)
+	go func() {
+		_, err := g.Control(ctx, getDesc, make([]byte, 255))
+		hung <- err
+	}()
+	waitBlocked(t)
+
+	// It waits, but not longer than its context.
+	waiting, stop := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer stop()
+	_, err := g.Control(waiting, setConfig1, nil)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	// The other endpoints do not wait.
+	assert.Equal(t, g.OutMaxPacket(2), 0)
+
+	cancel()
+	assert.ErrorContains(t, <-hung, "0xe00002eb")
+	assert.NilError(t, g.Close())
+}
+
 // SetConfiguration ends the macOS drivers, and that loses what a mounted volume has not written yet.
 func TestSetConfigurationKeepsMacOSDrivers(t *testing.T) {
 	for name, take := range map[string]func(g *iokitDevice){
