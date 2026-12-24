@@ -44,6 +44,7 @@ var knownYamlProperties = []string{
 	"PropagateProxyEnv",
 	"Provision",
 	"SSH",
+	"Sysctls",
 	"TPM",
 	"VMType",
 }

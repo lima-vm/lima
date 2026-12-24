@@ -75,6 +75,7 @@ var knownYamlProperties = []string{
 	"PropagateProxyEnv",
 	"Provision",
 	"SSH",
+	"Sysctls",
 	"TimeZone",
 	"TPM",
 	"UpgradePackages",
