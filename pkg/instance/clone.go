@@ -85,7 +85,12 @@ func CloneOrRename(ctx context.Context, oldInst *limatype.Instance, newInstName 
 		}
 		dst := filepath.Join(newInstDir, pathRel)
 		if d.IsDir() {
-			return os.MkdirAll(dst, d.Type().Perm())
+			// d.Type() has only the type bits, so the permissions have to come from d.Info().
+			fi, err := d.Info()
+			if err != nil {
+				return err
+			}
+			return os.MkdirAll(dst, fi.Mode().Perm())
 		}
 		// NullifyOnClone contains VzIdentifier.
 		// VzIdentifier file must not be just removed here, as pkg/limayaml depends on

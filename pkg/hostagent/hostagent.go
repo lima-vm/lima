@@ -61,6 +61,7 @@ type HostAgent struct {
 	instName          string
 	instSSHAddress    string
 	sshExe            sshutil.SSHExe
+	sshOpts           []string
 	sshConfig         *ssh.SSHConfig
 	portForwarder     *portForwarder // legacy SSH port forwarder
 	grpcPortForwarder *portfwd.Forwarder
@@ -268,6 +269,7 @@ func New(ctx context.Context, instName string, stdout io.Writer, signalCh chan o
 		instName:          instName,
 		instSSHAddress:    inst.SSHAddress,
 		sshExe:            sshExe,
+		sshOpts:           sshOpts,
 		sshConfig:         sshConfig,
 		driver:            limaDriver,
 		signalCh:          signalCh,
@@ -326,6 +328,17 @@ func writeSSHConfigFile(sshPath, instName, instDir, instSSHAddress string, sshLo
 	}
 	fileName := filepath.Join(instDir, filenames.SSHConfig)
 	return os.WriteFile(fileName, b.Bytes(), 0o600)
+}
+
+// updateSSHAddress sets the SSH address that a driver with DynamicSSHAddress only knows after
+// the VM has started, and rewrites the ssh.known_hosts and ssh.config files that New wrote
+// with the address known before.
+func (a *HostAgent) updateSSHAddress(sshAddress string) error {
+	a.instSSHAddress = sshAddress
+	if err := sshutil.WriteKnownHostsFile(a.instDir, a.instName, a.instSSHAddress, a.sshLocalPort); err != nil {
+		return err
+	}
+	return writeSSHConfigFile("ssh", a.instName, a.instDir, a.instSSHAddress, a.sshLocalPort, a.sshOpts)
 }
 
 func determineSSHLocalPort(confLocalPort int, instName, limaVersion string) (int, error) {
@@ -475,8 +488,7 @@ func (a *HostAgent) Run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		a.instSSHAddress = sshAddr
-		if err := sshutil.WriteKnownHostsFile(a.instDir, a.instName, a.instSSHAddress, a.sshLocalPort); err != nil {
+		if err := a.updateSSHAddress(sshAddr); err != nil {
 			return err
 		}
 	}

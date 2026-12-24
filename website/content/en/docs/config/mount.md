@@ -150,6 +150,7 @@ mounts:
 - For [`vmType: krunkit`]({{< ref "/docs/config/vmtype/krunkit" >}}), virtiofs mounts cannot be enforced to be read-only, even when `writable: false` is set, as the guest may remount them in writable mode.
 - For Linux, the "virtiofs" mount type requires the [Rust version of virtiofsd](https://gitlab.com/virtio-fs/virtiofsd).
   Using the version from QEMU (usually packaged as `qemu-virtiofsd`) will *not* work, as it requires root access to run.
+- For [`vmType: qemu`]({{< ref "/docs/config/vmtype/qemu" >}}), enforcing read-only virtiofs mounts on the host requires virtiofsd >= 1.13.0. With an older or unrecognized version, the guest may remount them in writable mode, even when `writable: false` is set.
 
 ### wsl2
 > **Warning**
