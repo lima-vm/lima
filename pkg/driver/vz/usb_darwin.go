@@ -25,8 +25,9 @@ import (
 // maxUSBIPConns is twice vhci's default 16 ports; raise it if a guest needs more.
 const maxUSBIPConns = 32
 
-// usbipStopTimeout bounds a stop with a hung device. Sessions take up to 4 s to end, and up to 4 s more if a disk
-// must be mounted on the host again, all at the same time.
+// usbipStopTimeout bounds a stop with a hung device. A session takes up to 5 s to end, and an import that still
+// unmounts a disk up to 4 s. Each takes up to 4 s more if a disk must be mounted on the host again.
+// All of them run at the same time.
 const usbipStopTimeout = 10 * time.Second
 
 // usbDriver runs the USB/IP server for the VM's lifetime, so vm_darwin.go needs no USB/IP code.
