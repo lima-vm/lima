@@ -76,3 +76,23 @@ func TestDiskUnlockActionContinuesAfterUnlockFailure(t *testing.T) {
 	_, statErr := os.Lstat(filepath.Join(badDir, filenames.InUseBy))
 	assert.NilError(t, statErr, "the disk that failed to unlock should still be locked")
 }
+
+// TestDiskImportDirectoryMode checks that the import creates the disk directory, and the
+// _disks directory holding it, with the owner-only mode that `limactl disk create` uses:
+// a disk holds whatever the guest wrote to it, so an imported one must be no more readable
+// than a created one.
+func TestDiskImportDirectoryMode(t *testing.T) {
+	t.Setenv("LIMA_HOME", t.TempDir())
+	diskDir, err := store.DiskDir("imported")
+	assert.NilError(t, err)
+	source := filepath.Join(t.TempDir(), "source.raw")
+	assert.NilError(t, os.WriteFile(source, make([]byte, 4096), 0o644))
+
+	assert.NilError(t, diskImportAction(nil, []string{"imported", source}))
+
+	for _, dir := range []string{filepath.Dir(diskDir), diskDir} {
+		st, err := os.Stat(dir)
+		assert.NilError(t, err)
+		assert.Equal(t, st.Mode().Perm(), fs.FileMode(0o700), "mode of %s", dir)
+	}
+}
