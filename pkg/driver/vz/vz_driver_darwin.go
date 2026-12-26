@@ -80,6 +80,7 @@ var knownYamlProperties = []string{
 	"TimeZone",
 	"TPM",
 	"UpgradePackages",
+	"USB",
 	"User",
 	"Video",
 	"VMType",
@@ -97,6 +98,7 @@ type LimaVzDriver struct {
 	rosettaEnabled  bool
 	rosettaBinFmt   bool
 	diskImageFormat image.Type
+	servesUSB       bool // set if usbDriver wraps this driver
 
 	machine                    *virtualMachineWrapper
 	waitSSHLocalPortAccessible <-chan any
@@ -264,6 +266,10 @@ func (l *LimaVzDriver) Validate(_ context.Context) error {
 	}
 	if err := validateConfig(l.Instance.Config); err != nil {
 		return err
+	}
+	// limactl shows an external driver's warnings only if they come from Validate.
+	if !l.servesUSB && usbEnabled(l.Instance.Config) {
+		logrus.Warnf("vmType %s: ignoring `usb`, which the external driver does not support", *l.Instance.Config.VMType)
 	}
 	if len(l.Instance.Config.BlockDevices) == 0 {
 		return nil
