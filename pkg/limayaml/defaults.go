@@ -325,6 +325,11 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		y.Video.Display = new("none")
 	}
 
+	// `usb.devices` alone implies enabled. Unset stays nil, as hcs and wsl2 warn about any non-empty field they do not know.
+	if y.USB.Enabled == nil && len(y.USB.Devices) > 0 {
+		y.USB.Enabled = new(true)
+	}
+
 	for i := range y.Firmware.Images {
 		f := &y.Firmware.Images[i]
 		if f.Arch == "" {
