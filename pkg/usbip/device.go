@@ -26,7 +26,7 @@ type DeviceInfo struct {
 // Control and Transfer must return once ctx is cancelled; byte counts are clamped to 0..len(buffer).
 type Device interface {
 	Info() DeviceInfo
-	// Control must bound the data stage by len(data), not setup's wLength.
+	// Control must bound the data stage by len(data), not setup's wLength. Over 65535 bytes, it may fail.
 	Control(ctx context.Context, setup [8]byte, data []byte) (int, error)
 	Transfer(ctx context.Context, ep uint8, in bool, buf []byte) (int, error)
 	// OutMaxPacket is wMaxPacketSize, not scaled by burst, or 0 if unknown.
@@ -39,6 +39,9 @@ type Device interface {
 type Provider interface {
 	Devices() ([]DeviceInfo, error)
 	Open(busid string) (Device, error)
-	// Unplugged is called when a session of busid ends because its device is gone.
-	Unplugged(busid string)
+	// Reuse reports whether a new session may take over dev, still open, from the one it replaces.
+	// If not, the server closes dev and calls Open.
+	Reuse(dev Device) bool
+	// Unplugged is called when a session ends because its device is gone.
+	Unplugged(gone DeviceInfo)
 }

@@ -81,6 +81,11 @@ VZ:
 HCS:
 - `vsock.port`: the VSOCK port allocated for the HCS guest agent, persisted to share it across driver instances.
 
+USB/IP:
+
+The internal `vz` driver serves USB/IP on vsock port 2223 when `usb` is enabled.
+- `usbip-allow.json`: USB devices the USB/IP server may export to this instance. Reset to `usb.devices` at VM start and stop; `limactl usb attach` and `limactl usb detach` edit it.
+
 Serial:
 - `serial.log`: default serial log (QEMU and HCS), for debugging
 - `serial.sock`: default serial socket (QEMU only), for debugging (Usage: `socat -,echo=0,icanon=0 unix-connect:serial.sock`)
@@ -144,6 +149,12 @@ When using `vmType: vz` (Virtualization.framework), on boot, any qcow2 (default)
 The templates directory can store additional template files that can be referenced with the `template:` schema.
 
 If the template directory exists (and `$LIMA_TEMPLATES_PATH` is not set), then this directory will be searched before the `/usr/local/share/lima/templates` default directory that contains all the templates bundled with Lima itself.
+
+## USB/IP directory (`${LIMA_HOME}/_usbip`)
+
+- `<busid>.lock`: lets one instance at a time hold a host USB device for [USB passthrough]({{< ref "/docs/config/usb" >}}).
+  A held file contains the name of the holding instance. The files remain after the device is released,
+  so another instance cannot lock a different inode for the same device.
 
 ## Lima cache directory (`~/Library/Caches/lima`)
 
