@@ -24,23 +24,44 @@ func newDeleteCommand() *cobra.Command {
 		Use:               "delete INSTANCE [INSTANCE, ...]",
 		Aliases:           []string{"remove", "rm"},
 		Short:             "Delete an instance of Lima",
-		Args:              WrapArgsError(cobra.MinimumNArgs(1)),
+		Args:              WrapArgsError(cobra.ArbitraryArgs),
 		RunE:              deleteAction,
 		ValidArgsFunction: deleteBashComplete,
 		GroupID:           basicCommand,
 	}
 	deleteCommand.Flags().BoolP("force", "f", false, "Forcibly kill the processes")
+	deleteCommand.Flags().Bool("all", false, "Delete all instances")
 	return deleteCommand
 }
 
 func deleteAction(cmd *cobra.Command, args []string) error {
 	ctx := cmd.Context()
+
+	all, err := cmd.Flags().GetBool("all")
+	if err != nil {
+		return err
+	}
+
 	force, err := cmd.Flags().GetBool("force")
 	if err != nil {
 		return err
 	}
+
+	if all && !force {
+		return errors.New("--force is required when using --all")
+	}
+
+	instNames, err := resolveInstanceNames(ctx, all, args, false)
+	if err != nil {
+		return err
+	}
+
+	if !all && len(instNames) == 0 {
+		return cobra.MinimumNArgs(1)(cmd, args)
+	}
+
 	var errs []error
-	for _, instName := range args {
+	for _, instName := range instNames {
 		inst, err := store.Inspect(ctx, instName)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
