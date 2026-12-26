@@ -98,6 +98,7 @@ func TestFailedOpenRemountsDisks(t *testing.T) {
 	all := []string{"unmountDisk disk4", "unmountDisk disk5", "mountDisk disk4", "mountDisk disk5"}
 	for name, tc := range map[string]struct {
 		stop           bool          // the VM stops during the unmount of disk5
+		revoke         bool          // a Revoke empties the lock file then
 		lost           string        // the device loses this disk during the unmount of the other one
 		unmount, mount time.Duration // how long diskutil needs for disk5 and disk4
 		unmountErr     error
@@ -114,6 +115,8 @@ func TestFailedOpenRemountsDisks(t *testing.T) {
 		"stop, unmount hangs": {stop: true, unmount: time.Hour, want: all[:3], took: stopUnmountWait},
 		"stop, mount hangs":   {stop: true, mount: time.Hour, want: all, took: handBackRemountWait},
 		"open fails":          {openErr: []error{errors.New("no interface")}, want: all},
+		// Revoke waits less long than a stuck diskutil may take.
+		"revoke, unmount hangs": {revoke: true, unmount: time.Hour, want: all[:3], took: revokePoll + stopUnmountWait},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -125,6 +128,11 @@ func TestFailedOpenRemountsDisks(t *testing.T) {
 					calls = append(calls, call)
 					if call == "unmountDisk disk5" && tc.stop {
 						p.HandBack()
+					}
+					if call == "unmountDisk disk5" && tc.revoke {
+						path, err := lockPath(testBusid)
+						assert.NilError(t, err)
+						assert.NilError(t, os.Truncate(path, 0))
 					}
 					if verb == "unmountDisk" && tc.lost != "" && tc.lost != disk {
 						h.ports[0].disks = []string{disk}

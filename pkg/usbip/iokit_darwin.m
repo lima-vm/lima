@@ -279,6 +279,8 @@ int interfaceGetPipeProperties(IOUSBInterfaceInterface300 **intf,
 }
 
 // GetPipeProperties scales its size with burst and SetPipePolicy; this is the raw wMaxPacketSize.
+// If a lookup fails, mps keeps that scaled size and not 0: it is a multiple of the raw one, so a zero-length
+// packet is at most left out, as with 0, and it is the raw one for an endpoint without burst.
 void interfaceRawMaxPacket(IOUSBInterfaceInterface300 **intf, uint8_t dir, uint8_t num, uint16_t *mps) {
     UInt8 alt, type, interval;
     if ((*intf)->GetAlternateSetting(intf, &alt) == kIOReturnSuccess) {

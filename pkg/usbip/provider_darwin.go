@@ -10,6 +10,7 @@ package usbip
 import "C"
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -22,6 +23,10 @@ import (
 // A hand-back takes up to this long, after as long again if Devices waits for another one in front of it.
 // Without a re-enumeration, it takes handBackRemountWait instead. Revoke waits for all of it, so revokeWait counts it.
 var reenumerateWait = 2 * time.Second
+
+// How often an import that unmounts disks looks for a Revoke. The unmount then gets stopUnmountWait and the
+// remount handBackRemountWait, which revokeWait covers.
+const revokePoll = 250 * time.Millisecond
 
 // HostProvider serves the host devices that the allowlist of one instance permits.
 type HostProvider struct {
@@ -94,18 +99,47 @@ func (p *HostProvider) Open(busid string) (Device, error) {
 		disks := p.disks(svc, true)
 		// Asked again before each mount. The opened device retains svc, so the hand-back can ask too.
 		left := func() []string { return p.disks(svc, false) }
-		if err := unmountDisks(p.stop, disks, left, busid); err != nil {
+		// A Revoke empties the lock file and waits only revokeWait, so it ends the setup as a VM stop does.
+		revoked := func() bool { return readHolder(lock) != holder }
+		setup, cancel := context.WithCancel(p.stop)
+		defer cancel()
+		go func() {
+			for !revoked() {
+				select {
+				case <-setup.Done():
+					return
+				case <-time.After(revokePoll):
+				}
+			}
+			cancel()
+		}()
+		ended := func() error {
+			if revoked() {
+				return fmt.Errorf("usb device %s was detached during its import", busid)
+			}
+			if p.stop.Err() != nil {
+				return errStopped
+			}
+			return nil
+		}
+		err = unmountDisks(setup, disks, left, busid)
+		// Without a disk nothing asked, and the last unmount may have ended just before.
+		end := ended()
+		if err == nil && end != nil {
+			remountDisks(setup, disks, left, busid, remountWait)
+		}
+		if err := cmp.Or(end, err); err != nil {
 			_ = lock.Close()
 			return nil, err
 		}
 		g, err := p.open(svc, info)
 		if err != nil {
-			remountDisks(p.stop, disks, left, busid, remountWait)
+			remountDisks(setup, disks, left, busid, remountWait)
 			_ = lock.Close()
 			return nil, err
 		}
 		conn := p.conn(busid) // here, so that a later replug always changes it
-		return &lockedDevice{
+		d := &lockedDevice{
 			Device: g, lock: lock, holder: holder,
 			reenumerate: func() {
 				p.handBacks.RLock()
@@ -119,7 +153,13 @@ func (p *HostProvider) Open(busid string) (Device, error) {
 					remountDisks(p.stop, disks, left, busid, handBackRemountWait)
 				}
 			},
-		}, nil
+		}
+		// Ended during the open, so hand the device back.
+		if err := ended(); err != nil {
+			_ = d.Close()
+			return nil, err
+		}
+		return d, nil
 	}
 	return nil, fmt.Errorf("usb device %s not found on host", busid)
 }
