@@ -98,6 +98,30 @@ func (d *Disk) Unlock() error {
 	return os.Remove(inUseBy)
 }
 
+// UnlockForInstance unlocks the disk if the instance holds its lock, or if the holder's directory no longer exists.
+// It keeps a lock held by another instance and returns nil.
+func (d *Disk) UnlockForInstance(instanceDir string) error {
+	if d.Instance == "" {
+		return nil
+	}
+	holder, err := os.Stat(d.InstanceDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return d.Unlock()
+	}
+	if err != nil {
+		return err
+	}
+	inst, err := os.Stat(instanceDir)
+	if err != nil {
+		return err
+	}
+	// On a case-insensitive filesystem, two different paths can name the same directory.
+	if !os.SameFile(holder, inst) {
+		return nil
+	}
+	return d.Unlock()
+}
+
 func (d *Disk) LockForInstance(instanceDir string) error {
 	if d.Instance != "" {
 		if d.InstanceDir != instanceDir {
