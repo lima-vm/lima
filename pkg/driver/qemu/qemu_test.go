@@ -606,3 +606,23 @@ func TestHasHostCPUNilVersion(t *testing.T) {
 		assert.Assert(t, !got)
 	}
 }
+
+func TestGraphicsDevice(t *testing.T) {
+	size := limatype.Video{Width: new(2560), Height: new(1440)}
+	for _, tc := range []struct {
+		arch  limatype.Arch
+		os    limatype.OS
+		video limatype.Video
+		want  string
+	}{
+		{limatype.X8664, limatype.LINUX, limatype.Video{}, "virtio-vga"},
+		{limatype.X8664, limatype.LINUX, size, "virtio-vga,xres=2560,yres=1440"},
+		{limatype.X8664, limatype.WINDOWS, size, "virtio-vga,xres=2560,yres=1440"},
+		{limatype.AARCH64, limatype.LINUX, limatype.Video{}, "virtio-gpu"},
+		{limatype.AARCH64, limatype.LINUX, size, "virtio-gpu,xres=2560,yres=1440"},
+		{limatype.AARCH64, limatype.LINUX, limatype.Video{Width: new(2560)}, "virtio-gpu,xres=2560"},
+		{limatype.AARCH64, limatype.WINDOWS, size, "ramfb"},
+	} {
+		assert.Equal(t, graphicsDevice(&limatype.LimaYAML{Arch: &tc.arch, OS: &tc.os, Video: tc.video}), tc.want)
+	}
+}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
+	"github.com/lima-vm/lima/v2/pkg/limayaml"
 )
 
 func TestWaitForStopped(t *testing.T) {
@@ -106,6 +107,24 @@ func TestHasGraphicsDevice(t *testing.T) {
 	}
 	_, err := hasGraphicsDevice("vnc")
 	assert.ErrorContains(t, err, "unexpected video display")
+}
+
+func TestFillConfigVideoSize(t *testing.T) {
+	t.Setenv("LIMA_HOME", t.TempDir())
+	for _, tc := range []struct {
+		video                 string
+		wantWidth, wantHeight int
+	}{
+		{`{}`, 1920, 1200},
+		{`{"width": 2560}`, 2560, 1200},
+		{`{"width": 2560, "height": 1440}`, 2560, 1440},
+	} {
+		cfg, err := limayaml.Load(t.Context(), []byte(`{"vmType": "vz", "video": `+tc.video+`}`), filepath.Join(t.TempDir(), "lima.yaml"))
+		assert.NilError(t, err)
+		assert.NilError(t, fillConfig(cfg))
+		assert.Equal(t, *cfg.Video.Width, tc.wantWidth)
+		assert.Equal(t, *cfg.Video.Height, tc.wantHeight)
+	}
 }
 
 func TestMacOSInstallError(t *testing.T) {
