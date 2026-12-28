@@ -145,7 +145,10 @@ func (fw *Forwarder) forwardingAddresses(guest *api.IPPort) (hostAddr, guestAddr
 
 func (fw *Forwarder) isPortStaticallyForwarded(guest *api.IPPort) bool {
 	for _, rule := range fw.rules {
-		if !rule.Static {
+		if !rule.Static || rule.GuestSocket != "" || rule.Ignore {
+			continue
+		}
+		if rule.Proto != limatype.ProtoAny && rule.Proto != limatype.Proto(guest.Protocol) {
 			continue
 		}
 		if guest.Port >= int32(rule.GuestPortRange[0]) && guest.Port <= int32(rule.GuestPortRange[1]) {
@@ -162,7 +165,7 @@ func hostAddress(rule limatype.PortForward, guest *api.IPPort) string {
 	host := &api.IPPort{Ip: rule.HostIP.String()}
 	if guest.Port == 0 {
 		// guest is a socket
-		host.Port = int32(rule.HostPort)
+		host.Port = int32(rule.HostPortRange[0])
 	} else {
 		host.Port = guest.Port + int32(rule.HostPortRange[0]-rule.GuestPortRange[0])
 	}
