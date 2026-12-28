@@ -38,6 +38,7 @@ type User struct {
 	Homedir           string   `yaml:"homedir,omitempty"`
 	Shell             string   `yaml:"shell,omitempty"`
 	Sudo              string   `yaml:"sudo,omitempty"` // TODO: allow []string as well
+	Passwd            string   `yaml:"passwd,omitempty"`
 	LockPasswd        string   `yaml:"lock_passwd,omitempty"`
 	SSHAuthorizedKeys []string `yaml:"ssh-authorized-keys,omitempty"`
 }

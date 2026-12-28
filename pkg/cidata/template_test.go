@@ -75,6 +75,42 @@ func TestConfigSSHKeepHostKeys(t *testing.T) {
 	}
 }
 
+func TestConfigLockPasswd(t *testing.T) {
+	for _, tc := range []struct {
+		os               string
+		passwordlessSudo bool
+		wantLockPasswd   string
+		wantPasswd       string
+	}{
+		{os: "Linux", passwordlessSudo: true, wantLockPasswd: "true", wantPasswd: ""},
+		{os: "Linux", passwordlessSudo: false, wantLockPasswd: "false", wantPasswd: ""},
+		{os: "FreeBSD", passwordlessSudo: true, wantLockPasswd: "false", wantPasswd: "*"},
+		{os: "FreeBSD", passwordlessSudo: false, wantLockPasswd: "false", wantPasswd: ""},
+		{os: "Darwin", passwordlessSudo: true, wantLockPasswd: "", wantPasswd: ""},
+	} {
+		t.Run(fmt.Sprintf("%s/passwordlessSudo=%v", tc.os, tc.passwordlessSudo), func(t *testing.T) {
+			args := &TemplateArgs{
+				Name:             "default",
+				OS:               tc.os,
+				PasswordlessSudo: tc.passwordlessSudo,
+				User:             "foo",
+				UID:              501,
+				Home:             "/home/foo.guest",
+				Shell:            "/bin/sh",
+				SSHPubKeys:       []string{"ssh-rsa dummy foo@example.com"},
+				MountType:        "reverse-sshfs",
+			}
+			config, err := ExecuteTemplateCloudConfig(args)
+			assert.NilError(t, err)
+			var userData cloudinittypes.UserData
+			assert.NilError(t, yaml.Unmarshal(config, &userData))
+			assert.Equal(t, len(userData.Users), 1)
+			assert.Equal(t, userData.Users[0].LockPasswd, tc.wantLockPasswd)
+			assert.Equal(t, userData.Users[0].Passwd, tc.wantPasswd)
+		})
+	}
+}
+
 func TestConfigCACerts(t *testing.T) {
 	args := &TemplateArgs{
 		Name:    "default",

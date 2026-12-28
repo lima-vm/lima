@@ -62,8 +62,13 @@ users:
     groups:
     - wheel
     doas: permit nopass :wheel
-    {{- end}}
+    {{/* On FreeBSD >= 15.2, nuageinit implements lock_passwd: true via `pw lock`, which sets *LOCKED* and blocks SSH public-key auth. */}}
+    {{/* Set passwd: "*" with lock_passwd: false to disable password login while still allowing SSH public-key auth. */}}
+    passwd: "*"
+    lock_passwd: false
+    {{- else }}
     lock_passwd: true
+    {{- end }}
     {{- else }}
     sudo: ALL=(ALL) ALL
     {{- if eq .OS "FreeBSD" }}
