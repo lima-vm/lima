@@ -35,6 +35,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/networks"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/reflectutil"
+	"github.com/lima-vm/lima/v2/pkg/templatestore"
 	"github.com/lima-vm/lima/v2/pkg/version"
 )
 
@@ -57,6 +58,12 @@ var (
 	currentUser = Must(user.Current())
 )
 
+// defaultContainerdYAML is the embedded fallback copy of
+// templates/_default/containerd.yaml. It is only used when the template file
+// cannot be found in any template directory on disk, so that a single-file
+// binary (or a source checkout without installed templates) still gets the
+// correct nerdctl archives.
+//
 //go:embed containerd.yaml
 var defaultContainerdYAML []byte
 
@@ -64,7 +71,27 @@ type ContainerdYAML struct {
 	Archives []limatype.File
 }
 
+// defaultContainerdArchives returns the default containerd archives. The
+// template file templates/_default/containerd.yaml on disk takes precedence
+// over the embedded copy, so the archives can be inspected (and overridden
+// in $LIMA_HOME/_templates/_default/containerd.yaml) without rebuilding Lima.
+// If the on-disk template cannot be read or parsed, or defines no archives,
+// the embedded copy is used as a fallback.
 func defaultContainerdArchives() []limatype.File {
+	if b, err := templatestore.ReadOptional(filenames.ContainerdTemplate); err != nil {
+		logrus.WithError(err).Warnf("Failed to read %#q template; falling back to embedded containerd archives", filenames.ContainerdTemplate)
+	} else if len(b) > 0 {
+		var tmpl struct {
+			Containerd limatype.Containerd `yaml:"containerd"`
+		}
+		if err := yaml.UnmarshalWithOptions(b, &tmpl, yaml.Strict()); err != nil {
+			logrus.WithError(err).Warnf("Failed to parse %#q template; falling back to embedded containerd archives", filenames.ContainerdTemplate)
+		} else if len(tmpl.Containerd.Archives) > 0 {
+			return tmpl.Containerd.Archives
+		} else {
+			logrus.Warnf("Template %#q defines no containerd archives; falling back to embedded containerd archives", filenames.ContainerdTemplate)
+		}
+	}
 	var containerd ContainerdYAML
 	err := yaml.UnmarshalWithOptions(defaultContainerdYAML, &containerd, yaml.Strict())
 	if err != nil {

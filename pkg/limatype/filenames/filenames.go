@@ -25,9 +25,15 @@ const (
 	UserPrivateKey = "user"
 	UserPublicKey  = UserPrivateKey + ".pub"
 	NetworksConfig = "networks.yaml"
-	Default        = "default.yaml"
-	Override       = "override.yaml"
-	Base           = "base.yaml"
+	// NetworksTemplate is the template file used to generate NetworksConfig when it does not exist.
+	// It is searched in the template directories (see pkg/templatestore) before the embedded copy is used.
+	NetworksTemplate = "networks.TEMPLATE.yaml"
+	// ContainerdTemplate is the template name (without the ".yaml" suffix, which templatestore appends)
+	// of the template that defines the default containerd archives.
+	ContainerdTemplate = "_default/containerd"
+	Default            = "default.yaml"
+	Override           = "override.yaml"
+	Base               = "base.yaml"
 )
 
 // Filenames that may appear under an instance directory

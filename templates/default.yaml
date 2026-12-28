@@ -215,7 +215,10 @@ containerd:
   # 🟢 Builtin default: true for Linux x86_64 and aarch64 guests, false otherwise
   user: null
 #  # Override containerd archive
-#  # 🟢 Builtin default: hard-coded URL with hard-coded digest (see the output of `limactl info | jq .defaultTemplate.containerd.archives`)
+#  # 🟢 Builtin default: hard-coded URL with hard-coded digest, defined in the
+#  #    `_default/containerd` template (templates/_default/containerd.yaml) and
+#  #    embedded in the binary as a fallback
+#  #    (see the output of `limactl info | jq .defaultTemplate.containerd.archives`)
 #  archives:
 #  - location: "~/Downloads/nerdctl-full-X.Y.Z-linux-amd64.tar.gz"
 #    arch: "x86_64"
@@ -370,10 +373,11 @@ minimumLimaVersion: 2.0.0
 # The "digest" property is currently unused.
 # Any relative base template name will be resolved relative to the location of the main template.
 # 🟢 Builtin default: no base template
-# 🔵 This file: Ubuntu images and default mount points
+# 🔵 This file: Ubuntu images, default mounts, and containerd archives
 base:
 - template:_images/ubuntu
 - template:_default/mounts
+- template:_default/containerd
 
 # User to be used inside the VM
 user:

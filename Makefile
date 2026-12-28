@@ -484,8 +484,14 @@ TEMPLATE_EXPERIMENTALS = $(addprefix _output/share/lima/templates/experimental/,
 
 .PHONY: default_template templates template_experimentals
 default_template: _output/share/lima/templates/default.yaml
-templates: $(TEMPLATES) $(TEMPLATE_DEFAULTS) $(TEMPLATE_IMAGES)
+templates: $(TEMPLATES) $(TEMPLATE_DEFAULTS) $(TEMPLATE_IMAGES) _output/share/lima/templates/networks.TEMPLATE.yaml
 template_experimentals: $(TEMPLATE_EXPERIMENTALS)
+
+# networks.TEMPLATE.yaml lives next to the Go sources in pkg/networks, but is
+# installed into the templates directory so it can be read from disk (with the
+# embedded copy as fallback). It is not a user-selectable template.
+_output/share/lima/templates/networks.TEMPLATE.yaml: pkg/networks/networks.TEMPLATE.yaml | _output/share/lima/templates
+	cp -aL $< $@
 
 $(TEMPLATES): | _output/share/lima/templates
 $(TEMPLATE_DEFAULTS): | _output/share/lima/templates/_default
@@ -584,7 +590,8 @@ endif
 ################################################################################
 default-template.yaml: _output/bin/limactl$(exe) templates/default.yaml \
                        _output/share/lima/templates/_images/ubuntu.yaml \
-                       _output/share/lima/templates/_default/mounts.yaml
+                       _output/share/lima/templates/_default/mounts.yaml \
+                       _output/share/lima/templates/_default/containerd.yaml
 ifeq ($(native_compiling),true)
 	$< tmpl copy --embed-all templates/default.yaml $@
 endif
@@ -830,6 +837,7 @@ ARTIFACT_DES =  _output/bin/limactl$(exe) limactl-plugins $(LIMA_DEPS) $(HELPERS
 	lima-privileged-net lima-privileged-block-device \
 	$(NATIVE_GUESTAGENT) \
 	$(TEMPLATES) $(TEMPLATE_IMAGES) $(TEMPLATE_DEFAULTS) $(TEMPLATE_EXPERIMENTALS) \
+	_output/share/lima/templates/networks.TEMPLATE.yaml \
 	additional-drivers \
 	$(DOCUMENTATION) _output/share/doc/lima/templates \
 	_output/share/man/man1/limactl.1

@@ -48,13 +48,39 @@ func templatesPaths() ([]string, error) {
 // not using securejoin.SecureJoin because the actual template may be a symlink to a
 // directory elsewhere (e.g. when installed by Homebrew).
 func Read(name string) ([]byte, error) {
+	b, found, err := read(name)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		// Report the name with the ".yaml" suffix appended, as before.
+		ext := filepath.Ext(name)
+		if len(ext) < 2 || unicode.IsDigit(rune(ext[1])) {
+			name += ".yaml"
+		}
+		return nil, fmt.Errorf("template %#q not found", name)
+	}
+	return b, nil
+}
+
+// ReadOptional is like Read, but returns (nil, nil) when the template is not
+// found in any template directory, instead of an error. This allows callers
+// to fall back to an embedded copy when no template file is installed on disk
+// (e.g. when running from a source checkout or a single-file binary build).
+// Errors other than "not found" (invalid name, unreadable file) are still returned.
+func ReadOptional(name string) ([]byte, error) {
+	b, _, err := read(name)
+	return b, err
+}
+
+func read(name string) (b []byte, found bool, err error) {
 	doubleDot := ".."
 	if strings.Contains(name, doubleDot) {
-		return nil, fmt.Errorf("template name %#q must not contain %#q", name, doubleDot)
+		return nil, false, fmt.Errorf("template name %#q must not contain %#q", name, doubleDot)
 	}
 	paths, err := templatesPaths()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	ext := filepath.Ext(name)
 	// Append .yaml extension if name doesn't have an extension, or if it starts with a digit.
@@ -66,10 +92,13 @@ func Read(name string) ([]byte, error) {
 		// Normalize filePath for error messages because template names always use forward slashes
 		filePath := filepath.Clean(filepath.Join(templatesDir, name))
 		if b, err := os.ReadFile(filePath); !errors.Is(err, os.ErrNotExist) {
-			return b, err
+			if err != nil {
+				return nil, false, err
+			}
+			return b, true, nil
 		}
 	}
-	return nil, fmt.Errorf("template %#q not found", name)
+	return nil, false, nil
 }
 
 const Default = "default"
@@ -94,7 +123,9 @@ func Templates() ([]Template, error) {
 				return err
 			}
 			base := filepath.Base(p)
-			if strings.HasPrefix(base, ".") || !strings.HasSuffix(base, ".yaml") {
+			// "*.TEMPLATE.yaml" files (e.g. networks.TEMPLATE.yaml) are inputs for
+			// generating config files, not user-selectable templates.
+			if strings.HasPrefix(base, ".") || !strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".TEMPLATE.yaml") {
 				return nil
 			}
 			// Name is like "default", "debian", "deprecated/centos-7", ...

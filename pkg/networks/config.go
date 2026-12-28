@@ -20,12 +20,32 @@ import (
 
 	"github.com/lima-vm/lima/v2/pkg/limatype/dirnames"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
+	"github.com/lima-vm/lima/v2/pkg/templatestore"
 	"github.com/lima-vm/lima/v2/pkg/textutil"
 	"github.com/lima-vm/lima/v2/pkg/usrlocal"
 )
 
+// defaultConfigTemplate is the embedded fallback copy of
+// templates/networks.TEMPLATE.yaml (installed from pkg/networks/networks.TEMPLATE.yaml).
+// It is only used when the template file cannot be found in any template
+// directory on disk.
+//
 //go:embed networks.TEMPLATE.yaml
 var defaultConfigTemplate string
+
+// defaultConfigTemplateString returns the networks config template to use:
+// the copy found in the template directories on disk, if any, otherwise the
+// embedded copy.
+func defaultConfigTemplateString() (string, error) {
+	b, err := templatestore.ReadOptional(filenames.NetworksTemplate)
+	if err != nil {
+		return "", err
+	}
+	if len(b) > 0 {
+		return string(b), nil
+	}
+	return defaultConfigTemplate, nil
+}
 
 type defaultConfigTemplateArgs struct {
 	SocketVMNet      string // macOS: "/opt/socket_vmnet/bin/socket_vmnet"
@@ -89,7 +109,11 @@ func defaultConfigBytes() ([]byte, error) {
 		// Lima never enslaves a physical interface, so this must be an existing bridge.
 		args.BridgedInterface = "br0"
 	}
-	return textutil.ExecuteTemplate(defaultConfigTemplate, args)
+	tmpl, err := defaultConfigTemplateString()
+	if err != nil {
+		return nil, err
+	}
+	return textutil.ExecuteTemplate(tmpl, args)
 }
 
 func fillDefaults(cfg Config) (Config, error) {
