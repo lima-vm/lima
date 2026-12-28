@@ -38,8 +38,29 @@ const SigKill = Signal(9)
 
 type Signal int
 
-func SysKill(pid int, _ Signal) error {
+func SysKill(pid int, sig Signal) error {
+	if sig == SigKill {
+		// CTRL_BREAK_EVENT only delivers a polite console interrupt, which a
+		// process may handle gracefully (or ignore) instead of dying. That
+		// leaves the process holding its files (e.g. ha.stderr.log) open, so
+		// a following RemoveAll fails on Windows. TerminateProcess is the
+		// counterpart of SIGKILL on Unix: unconditional and immediate.
+		if err := terminateProcess(pid); err == nil {
+			return nil
+		}
+		// Fall through to the console event if the process cannot be
+		// terminated directly (e.g. it is not owned by this user).
+	}
 	return windows.GenerateConsoleCtrlEvent(syscall.CTRL_BREAK_EVENT, uint32(pid))
+}
+
+func terminateProcess(pid int) error {
+	h, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	return windows.TerminateProcess(h, 1)
 }
 
 // ProcessAlive reports whether the process with the given PID is still running.

@@ -107,12 +107,32 @@ func waitForInstanceShutdown(ctx context.Context, inst *limatype.Instance) error
 	}
 }
 
+// waitForProcessExit waits until pid is no longer running, up to 10 seconds.
+// Sending SIGKILL (or CTRL_BREAK_EVENT on Windows) only initiates termination;
+// the process may still hold files in the instance directory (such as
+// ha.stderr.log) open for a moment afterwards, which makes a subsequent
+// os.RemoveAll fail on Windows with "being used by another process".
+func waitForProcessExit(pid int) {
+	if pid <= 0 {
+		return
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if !osutil.ProcessAlive(pid) {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	logrus.Warnf("Process %d did not exit within 10 seconds after SIGKILL", pid)
+}
+
 func StopForcibly(inst *limatype.Instance) {
 	if inst.DriverPID > 0 {
 		logrus.Infof("Sending SIGKILL to the %s driver process %d", inst.VMType, inst.DriverPID)
 		if err := osutil.SysKill(inst.DriverPID, osutil.SigKill); err != nil {
 			logrus.Error(err)
 		}
+		waitForProcessExit(inst.DriverPID)
 	} else {
 		logrus.Infof("The %s driver process seems already stopped", inst.VMType)
 	}
@@ -137,6 +157,7 @@ func StopForcibly(inst *limatype.Instance) {
 		if err := osutil.SysKill(inst.HostAgentPID, osutil.SigKill); err != nil {
 			logrus.Error(err)
 		}
+		waitForProcessExit(inst.HostAgentPID)
 	} else {
 		logrus.Info("The host agent process seems already stopped")
 	}
