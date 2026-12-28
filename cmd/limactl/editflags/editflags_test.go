@@ -119,6 +119,57 @@ func TestBlockDeviceYQExpressionHandlesMissingOrNullBlockDevices(t *testing.T) {
 	}
 }
 
+func TestNetworkYQExpressionKeepsDistinctNetworks(t *testing.T) {
+	// Regression for #5879: unique_by(.lima) collapsed every entry whose .lima is
+	// null (vzNAT and socket networks), silently dropping them. Dedup must key on
+	// the network identity (lima / socket / vzNAT), which are mutually exclusive.
+	tests := []struct {
+		name   string
+		arg    string
+		input  string
+		output string
+	}{
+		{
+			name:   "adding vzNAT keeps an existing socket network",
+			arg:    "vzNAT",
+			input:  "networks:\n- socket: \"/tmp/x.sock\"\n",
+			output: "networks:\n- socket: \"/tmp/x.sock\"\n- vzNAT: true\n",
+		},
+		{
+			name:   "re-adding a lima network with attributes is deduplicated",
+			arg:    "lima:shared",
+			input:  "networks:\n- lima: shared\n  metric: 100\n",
+			output: "networks:\n- lima: shared\n  metric: 100\n",
+		},
+		{
+			// The identity key must compare the value, not its YAML text, so a
+			// quoted entry is not seen as different from the plain one we add.
+			name:   "re-adding a quoted lima network is deduplicated",
+			arg:    "lima:shared",
+			input:  "networks:\n- lima: \"shared\"\n",
+			output: "networks:\n- lima: \"shared\"\n",
+		},
+		{
+			name:   "re-adding a lima network with a trailing comment is deduplicated",
+			arg:    "lima:shared",
+			input:  "networks:\n- lima: shared # my net\n",
+			output: "networks:\n- lima: shared  # my net\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := &cobra.Command{}
+			RegisterEdit(cmd, "")
+			assert.NilError(t, cmd.ParseFlags([]string{"--network", tt.arg}))
+			exprs, err := YQExpressions(cmd.Flags(), false, nil)
+			assert.NilError(t, err)
+			out, err := yqutil.EvaluateExpression(t.Context(), yqutil.Join(exprs), []byte(tt.input))
+			assert.NilError(t, err)
+			assert.Equal(t, string(out), tt.output)
+		})
+	}
+}
+
 func TestParsePortForward(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -276,19 +327,19 @@ func TestYQExpressions(t *testing.T) {
 			name:        "network vzNAT",
 			args:        []string{"--network", "vzNAT"},
 			newInstance: true,
-			expected:    []string{`.networks += [{"vzNAT": true}] | .networks |= unique_by(.lima)`},
+			expected:    []string{`.networks += [{"vzNAT": true}] | .networks |= unique_by(.lima // .socket // .vzNAT)`},
 		},
 		{
 			name:        "network lima:shared",
 			args:        []string{"--network", "lima:shared"},
 			newInstance: true,
-			expected:    []string{`.networks += [{"lima": "shared"}] | .networks |= unique_by(.lima)`},
+			expected:    []string{`.networks += [{"lima": "shared"}] | .networks |= unique_by(.lima // .socket // .vzNAT)`},
 		},
 		{
 			name:        "multiple networks",
 			args:        []string{"--network", "vzNAT", "--network", "lima:shared", "--network", "lima:bridged"},
 			newInstance: true,
-			expected:    []string{`.networks += [{"vzNAT": true},{"lima": "shared"},{"lima": "bridged"}] | .networks |= unique_by(.lima)`},
+			expected:    []string{`.networks += [{"vzNAT": true},{"lima": "shared"},{"lima": "bridged"}] | .networks |= unique_by(.lima // .socket // .vzNAT)`},
 		},
 		{
 			name:        "nested-virt",
