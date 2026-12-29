@@ -133,7 +133,7 @@ data disk:
 - `datadisk`: the qcow2 or raw disk that is attached to an instance
 
 lock:
-- `in_use_by`: symlink to the instance directory that is using the disk
+- `in_use_by`: symlink to the instance directory that is using the disk. If Lima can't create a symlink on Windows, `in_use_by` is a regular file that contains the path of that directory.
 
 When using `vmType: vz` (Virtualization.framework), on boot, any qcow2 (default) formatted disks that are specified in `additionalDisks` will be converted to RAW since [Virtualization.framework only supports mounting RAW disks](https://developer.apple.com/documentation/virtualization/vzdiskimagestoragedeviceattachment). This conversion enables additional disks to work with both Virtualization.framework and QEMU, but it has some consequences when it comes to interacting with the disks. Most importantly, a regular macOS default `cp` command will copy the _entire_ virtual disk size, instead of just the _used/allocated_ portion. The easiest way to copy only the used data is by adding the `-c` option to cp: `cp -c old_path new_path`. `cp -c` uses clonefile(2) to create a copy-on-write clone of the disk, and should return instantly.
 
