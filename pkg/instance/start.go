@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 	"text/template"
@@ -586,7 +587,7 @@ func (f *progressLogFormatter) Format(entry *logrus.Entry) ([]byte, error) {
 	return slices.Concat([]byte("\r"+clearEOL), b, []byte(pending)), nil
 }
 
-type watchHostAgentEventsTimeoutKey = struct{}
+type watchHostAgentEventsTimeoutKey struct{}
 
 // WithWatchHostAgentTimeout sets the value of the timeout to use for
 // watchHostAgentEvents in the given Context.
@@ -594,7 +595,7 @@ func WithWatchHostAgentTimeout(ctx context.Context, timeout time.Duration) conte
 	return context.WithValue(ctx, watchHostAgentEventsTimeoutKey{}, timeout)
 }
 
-type launchingShellKey = struct{}
+type launchingShellKey struct{}
 
 // WithLaunchingShell marks the context as launching a shell after start,
 // suppressing the "READY. Run ... to open the shell" message.
@@ -608,7 +609,7 @@ func isLaunchingShell(ctx context.Context) bool {
 	return v
 }
 
-type showSerialKey = struct{}
+type showSerialKey struct{}
 
 // WithShowSerial marks the context to tail the VM serial log during startup.
 func WithShowSerial(ctx context.Context) context.Context {
@@ -648,6 +649,8 @@ func startSerialTailers(ctx context.Context, paths []string, logLine func(string
 
 func startSerialTailer(ctx context.Context, path string, logLine func(string)) (func(), error) {
 	t, err := tail.TailFile(path, tail.Config{
+		// Avoid blocking on fsnotify watch removal during Windows shutdown.
+		Poll:          runtime.GOOS == "windows",
 		Follow:        true,
 		CompleteLines: true,
 		ReOpen:        true,

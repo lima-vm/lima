@@ -237,3 +237,13 @@ func TestWatchHostAgentEventsSerial(t *testing.T) {
 		assert.Assert(t, !strings.Contains(out.String(), "post-exit line"))
 	})
 }
+
+func TestSerialContextOptions(t *testing.T) {
+	ctx := WithLaunchingShell(WithWatchHostAgentTimeout(t.Context(), 5*time.Second))
+	assert.Assert(t, !showSerial(ctx))
+	ctx = WithShowSerial(ctx)
+	assert.Assert(t, showSerial(ctx))
+	assert.Assert(t, isLaunchingShell(ctx))
+	assert.Equal(t, watchHostAgentTimeout(ctx), 5*time.Second)
+	assert.Assert(t, !isLaunchingShell(WithShowSerial(t.Context())))
+}
