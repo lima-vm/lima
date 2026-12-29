@@ -3,7 +3,9 @@
 # SPDX-FileCopyrightText: Copyright The Lima Authors
 # SPDX-License-Identifier: Apache-2.0
 
-set -eux
+# No -x, because the trace would copy the Lima block of /etc/environment to the
+# boot log, and a proxy setting in that block can include a password.
+set -eu
 
 # /etc/environment must be written after boot.essential.Linux/20-persistent-data-volume.sh has run to
 # make sure the changes on a restart are applied to the persisted version.
