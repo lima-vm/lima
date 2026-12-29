@@ -184,6 +184,15 @@
       </UserData>
     </component>
   </settings>
+  <settings pass="offlineServicing">
+    <component name="Microsoft-Windows-PnpCustomizationsNonWinPE" processorArchitecture="{{ $windowsArchDir }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <DriverPaths>
+        <PathAndCredentials wcm:action="add" wcm:keyValue="1">
+          <Path>E:\viogpudo\{{ $windowsVersionDir }}\{{ $windowsArchDir }}</Path>
+        </PathAndCredentials>
+      </DriverPaths>
+    </component>
+  </settings>
   <settings pass="specialize">
     <component name="Microsoft-Windows-International-Core" processorArchitecture="{{ $windowsArchDir }}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <InputLocale>en-US</InputLocale>
