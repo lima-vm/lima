@@ -171,6 +171,10 @@ type DriverFeatures struct {
 	// NoCloudInit reports that the driver does not use cloud-init, so the host
 	// agent skips building the cloud-init seed.
 	NoCloudInit bool `json:"noCloudInit"`
+	// GuestReadyNotified reports that AdditionalSetupForSSH returns only after the guest
+	// has finished boot.sh and its SSH server accepts connections (e.g., `guestInit: lima`),
+	// so that the host agent does not need to check them over SSH in plain mode.
+	GuestReadyNotified bool `json:"guestReadyNotified,omitempty"`
 	// RosettaEnabled reports that Rosetta is enabled for the guest.
 	RosettaEnabled bool `json:"rosettaEnabled"`
 	// RosettaBinFmt reports that Rosetta is registered as a binfmt_misc handler

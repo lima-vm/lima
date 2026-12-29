@@ -136,8 +136,13 @@ func Prepare(ctx context.Context, inst *limatype.Instance, guestAgent string) (*
 				continue
 			}
 			if f.Kernel != nil {
-				// ensure decompress kernel because vz expects it to be decompressed
-				if _, err := fileutils.DownloadFile(ctx, kernel, f.Kernel.File, true, "the kernel", *inst.Config.Arch, nil); err != nil {
+				if f.Kernel.PathInArchive != "" {
+					if err := fileutils.DownloadFileFromArchive(ctx, kernel, f.Kernel.File, f.Kernel.PathInArchive, "the kernel", *inst.Config.Arch); err != nil {
+						errs[i] = err
+						continue
+					}
+				} else if _, err := fileutils.DownloadFile(ctx, kernel, f.Kernel.File, true, "the kernel", *inst.Config.Arch, nil); err != nil {
+					// The kernel is decompressed because vz expects it to be decompressed.
 					errs[i] = err
 					continue
 				}

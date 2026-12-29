@@ -13,6 +13,7 @@ import (
 	"gotest.tools/v3/assert"
 	is "gotest.tools/v3/assert/cmp"
 
+	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 )
 
@@ -63,4 +64,32 @@ func TestWriteSSHConfigFileAtomic(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, len(entries), 1)
 	assert.Equal(t, entries[0].Name(), filenames.SSHConfig)
+}
+
+func TestRequirementsWhenGuestReadyNotified(t *testing.T) {
+	descriptions := func(reqs []requirement) []string {
+		var ds []string
+		for _, r := range reqs {
+			ds = append(ds, r.description)
+		}
+		return ds
+	}
+	newAgent := func(portForwards ...limatype.PortForward) *HostAgent {
+		return &HostAgent{
+			guestReadyNotified: true,
+			instConfig: &limatype.LimaYAML{
+				Plain:        new(true),
+				OS:           new(limatype.LINUX),
+				PortForwards: portForwards,
+			},
+		}
+	}
+
+	a := newAgent()
+	assert.Assert(t, is.Len(a.essentialRequirements(), 0))
+	assert.Assert(t, is.Len(a.finalRequirements(), 0))
+
+	// Static port forwards are set up through the SSH ControlMaster.
+	a = newAgent(limatype.PortForward{Static: true, GuestPort: 80, HostPort: 8080})
+	assert.DeepEqual(t, descriptions(a.essentialRequirements()), []string{"Persistent SSH ControlMaster"})
 }

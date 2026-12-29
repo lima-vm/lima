@@ -43,6 +43,7 @@ Metadata:
 cloud-init:
 - `cloud-config.yaml`: cloud-init configuration, for reference only.
 - `cidata.iso`: cloud-init ISO9660 image. See [`cidata.iso`](#cidataiso).
+- `cidata`: the same content as `cidata.iso`, as a directory, for drivers that boot without cloud-init (WSL2, and VZ with `guestInit: lima`)
 
 Ansible:
 - `ansible-inventory.yaml`: the Ansible node inventory. See [ansible](#ansible).
@@ -62,7 +63,7 @@ disk mount:
 kernel:
 - `kernel`: the kernel
 - `kernel.cmdline`: the kernel cmdline
-- `initrd`: the initrd
+- `initrd`: the initrd (`images[].initrd`, or the one that runs Lima's init with `guestInit: lima`, regenerated when the guest agent binary changes)
 
 QEMU:
 - `qemu.pid`: QEMU PID

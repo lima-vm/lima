@@ -102,6 +102,8 @@ write_files:
         fi
         mkdir -p -m 700 "${LIMA_CIDATA_MNT}"
         mount_cd9660 -G wheel -U root -m 0700 -o ro,exec "${LIMA_CIDATA_DEV}" "${LIMA_CIDATA_MNT}"
+      elif [ "${UNAME}" = "Linux" ] && [ -e "${LIMA_CIDATA_MNT}/boot.sh" ]; then
+        : # Mounted already by Lima's init (guestInit: lima)
       elif [ "${UNAME}" = "Linux" ]; then
         LIMA_CIDATA_DEV="/dev/disk/by-label/cidata"
         mkdir -p -m 700 "${LIMA_CIDATA_MNT}"
