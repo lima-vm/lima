@@ -75,6 +75,8 @@ func RegisterEdit(cmd *cobra.Command, commentPrefix string) {
 		return []string{"lima:shared", "lima:bridged", "lima:host", "lima:user-v2", "vzNAT"}, cobra.ShellCompDirectiveNoFileComp
 	})
 
+	flags.Bool("network-none", false, commentPrefix+"Disable networking (SSH is only available over vsock)")
+
 	flags.Bool("nested-virt", false, commentPrefix+"Enable nested virtualization")
 
 	flags.Bool("rosetta", false, commentPrefix+"Enable Rosetta (for vz instances)")
@@ -352,6 +354,25 @@ func YQExpressions(flags *flag.FlagSet, newInstance bool, params map[string]stri
 				}
 				expr := fmt.Sprintf(`.networks += [%s] | .networks |= unique_by(.lima)`, strings.Join(networks, ","))
 				return []string{expr}, nil
+			},
+			false,
+			false,
+		},
+		{
+			"network-none",
+			func(_ *flag.Flag) ([]string, error) {
+				none, err := flags.GetBool("network-none")
+				if err != nil {
+					return nil, err
+				}
+				ss, err := flags.GetStringSlice("network")
+				if err != nil {
+					return nil, err
+				}
+				if none && len(ss) > 0 {
+					return nil, errors.New("flag `--network-none` conflicts with `--network`")
+				}
+				return []string{fmt.Sprintf(".networkOpts.enabled = %v", !none)}, nil
 			},
 			false,
 			false,

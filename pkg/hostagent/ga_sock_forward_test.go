@@ -141,6 +141,29 @@ func TestForwardGuestSockets(t *testing.T) {
 	}
 }
 
+func TestForwardGuestSocketsWithoutSSH(t *testing.T) {
+	t.Setenv("LIMA_SSH_PORT_FORWARDER", "true")
+	calls, restore := stubForwardSSH(t, nil)
+	defer restore()
+
+	a := &HostAgent{
+		instConfig: &limatype.LimaYAML{
+			NetworkOpts: limatype.NetworkOpts{Enabled: new(false)},
+			SSH:         limatype.SSH{OverVsock: new(false)},
+			PortForwards: []limatype.PortForward{
+				{GuestSocket: "/run/reverse.sock", HostSocket: "/tmp/reverse.sock", Reverse: true},
+			},
+		},
+	}
+	assert.Equal(t, a.useSSHPortForwarder(), false)
+	a.forwardGuestSockets(t.Context(), a.useSSHPortForwarder())
+	assert.NilError(t, a.cancelGuestSocketForwards(t.Context(), a.useSSHPortForwarder()))
+	assert.Equal(t, len(calls()), 0)
+
+	a.instConfig.SSH.OverVsock = new(true)
+	assert.Equal(t, a.useSSHPortForwarder(), true)
+}
+
 // TestGuestAgentSockForward_SerializedUnderContention runs many concurrent
 // forward and cancel callers and asserts that at most one forwardSSH call is
 // in flight at any moment (max observed concurrency == 1). If

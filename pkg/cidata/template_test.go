@@ -327,6 +327,37 @@ func TestTemplateNICRename(t *testing.T) {
 	}
 }
 
+func TestTemplateNoNetwork(t *testing.T) {
+	args := &TemplateArgs{
+		Name:         "default",
+		User:         "foo",
+		UID:          501,
+		Home:         "/home/foo.guest",
+		Shell:        "/bin/bash",
+		SSHPubKeys:   []string{"ssh-rsa dummy foo@example.com"},
+		OS:           "Linux",
+		VMType:       "vz",
+		SlirpNICName: "eth0",
+	}
+	layout, err := ExecuteTemplateCIDataISO(args)
+	assert.NilError(t, err)
+	files := make(map[string]string)
+	for _, f := range layout {
+		b, err := io.ReadAll(f.Reader)
+		assert.NilError(t, err)
+		files[f.Path] = string(b)
+	}
+	// The bootcmd would wait for an IP address, and make cloud-init wait for the network.
+	assert.Assert(t, !strings.Contains(files["user-data"], "bootcmd"))
+	assert.Assert(t, !strings.Contains(files["user-data"], "resolv_conf"))
+	var networkConfig map[string]any
+	assert.NilError(t, yaml.Unmarshal([]byte(files["network-config"]), &networkConfig))
+	assert.DeepEqual(t, networkConfig, map[string]any{
+		"version":   uint64(2),
+		"ethernets": map[string]any{"eth0": map[string]any{"optional": true, "addresses": []any{"169.254.1.1/32"}}},
+	})
+}
+
 func TestTemplateSSHOverVsock(t *testing.T) {
 	for _, tc := range []struct {
 		vmType    string

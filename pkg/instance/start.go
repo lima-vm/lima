@@ -444,12 +444,15 @@ func watchHostAgentEvents(ctx context.Context, inst *limatype.Instance, haStdout
 				return true
 			}
 
-			if showProgress && !cloudInitCompleted {
+			// The progress is read over SSH.
+			if showProgress && !cloudInitCompleted && limayaml.SSHAvailable(inst.Config) {
 				return false
 			}
 
 			if !isLaunchingShell(ctx) {
-				if *inst.Config.Plain {
+				if !limayaml.SSHAvailable(inst.Config) {
+					logrus.Info("READY. The shell is not available, as networking is disabled and SSH over vsock is not enabled.")
+				} else if *inst.Config.Plain {
 					logrus.Infof("READY. Run `ssh -F %#q %s` to open the shell.", inst.SSHConfigFile, inst.Hostname)
 				} else {
 					logrus.Infof("READY. Run `%s` to open the shell.", LimactlShellCmd(inst.Name))

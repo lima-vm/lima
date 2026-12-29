@@ -226,10 +226,12 @@ bootcmd:
   # Re-run the generator here, before sshd.service, so the host needs to probe vsock only once.
   # https://github.com/lima-vm/lima/issues/5085
   if command -v systemctl >/dev/null 2>&1 \
-    && [ -x /usr/lib/systemd/system-generators/systemd-ssh-generator ] \
-    && [ ! -e /run/systemd/generator/sshd-vsock.socket ]; then
-    modprobe vmw_vsock_virtio_transport 2>/dev/null || true
-    systemctl daemon-reload
+    && [ -x /usr/lib/systemd/system-generators/systemd-ssh-generator ]; then
+    if [ ! -e /run/systemd/generator/sshd-vsock.socket ]; then
+      modprobe vmw_vsock_virtio_transport 2>/dev/null || true
+      systemctl daemon-reload
+    fi
+    # The socket may exist without having been started, when cloud-init has already reloaded systemd.
     if [ -e /run/systemd/generator/sshd-vsock.socket ]; then
       # --no-block: on Debian and Ubuntu cloud-init runs before sysinit.target, which the socket is ordered after.
       systemctl start --no-block sshd-vsock.socket

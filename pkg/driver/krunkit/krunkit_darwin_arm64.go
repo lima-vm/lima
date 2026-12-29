@@ -15,12 +15,14 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/docker/go-units"
 	"github.com/inetaf/tcpproxy"
 	"github.com/lima-vm/go-qcow2reader/image/raw"
 	"github.com/sirupsen/logrus"
+	"golang.org/x/sys/unix"
 
 	"github.com/lima-vm/lima/v2/pkg/acceptloop"
 	"github.com/lima-vm/lima/v2/pkg/driver/vz"
@@ -84,7 +86,12 @@ func Cmdline(inst *limatype.Instance) (*exec.Cmd, error) {
 	}
 
 	// Network commands
-	networkArgs, err := buildNetworkArgs(inst)
+	var networkArgs []string
+	if limayaml.NetworkEnabled(inst.Config) {
+		networkArgs, err = buildNetworkArgs(inst)
+	} else {
+		networkArgs = disconnectedNetworkArgs(inst)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to build network arguments: %w", err)
 	}
@@ -109,9 +116,55 @@ func Cmdline(inst *limatype.Instance) (*exec.Cmd, error) {
 		args = append(args, "--nested")
 	}
 
-	cmd := exec.CommandContext(context.Background(), vmType, args...)
+	return exec.CommandContext(context.Background(), vmType, args...), nil
+}
 
-	return cmd, nil
+// disconnectedNetworkArgs returns the arguments for a network device that is connected to nothing.
+// The caller has to pass the file of [newDiscardSocket] as the first one of [exec.Cmd.ExtraFiles].
+//
+// Omitting the network device would not isolate the guest: libkrun then enables TSI, which lets the
+// guest's root open INET sockets on the host over vsock, including to the host's loopback, even with
+// a stock guest kernel. krunkit (as of v1.3.2) has no flag to disable TSI.
+func disconnectedNetworkArgs(inst *limatype.Instance) []string {
+	// The first extra file is always the file descriptor 3.
+	return []string{"--device", "virtio-net,type=unixgram,fd=3,mac=" + limayaml.MACAddress(inst.Dir)}
+}
+
+// newDiscardSocket returns a datagram socket that never receives anything.
+// What is sent to it is discarded, until closeAll is called.
+// closeAll has to be called when the socket is no longer used, as reading from a datagram socket
+// does not end when the other side is closed.
+func newDiscardSocket() (f *os.File, closeAll func(), err error) {
+	syscall.ForkLock.RLock()
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_DGRAM, 0)
+	if err == nil {
+		unix.CloseOnExec(fds[0])
+		unix.CloseOnExec(fds[1])
+	}
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to create a socket pair: %w", err)
+	}
+	f = os.NewFile(uintptr(fds[0]), "discard")
+	// Closing a file interrupts reading from it only when it is non-blocking.
+	if err := unix.SetNonblock(fds[1], true); err != nil {
+		_ = f.Close()
+		_ = unix.Close(fds[1])
+		return nil, nil, fmt.Errorf("failed to set a socket to non-blocking: %w", err)
+	}
+	peer := os.NewFile(uintptr(fds[1]), "discard-peer")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// Keep reading, as libkrun retries forever when the socket buffer is full.
+		_, err := io.Copy(io.Discard, peer)
+		logrus.WithError(err).Debug("Stopped discarding the packets from the guest")
+	}()
+	return f, func() {
+		_ = f.Close()
+		_ = peer.Close()
+		<-done
+	}, nil
 }
 
 func buildNetworkArgs(inst *limatype.Instance) ([]string, error) {
@@ -182,7 +235,11 @@ func buildNetworkArgs(inst *limatype.Instance) ([]string, error) {
 	return args, nil
 }
 
+// startUsernet returns a nil client when networking is disabled.
 func startUsernet(ctx context.Context, inst *limatype.Instance) (*usernet.Client, context.CancelFunc, error) {
+	if !limayaml.NetworkEnabled(inst.Config) {
+		return nil, nil, nil
+	}
 	if firstUsernetIndex := limayaml.FirstUsernetIndex(inst.Config); firstUsernetIndex != -1 {
 		return usernet.NewClientByName(inst.Config.Networks[firstUsernetIndex].Lima), nil, nil
 	}
@@ -245,12 +302,17 @@ func readVsockSSHBanner(ctx context.Context, unixSockPath string) error {
 	}
 }
 
+// startVsockForwarder is like serveVsockForwarder, but fails if the guest sshd is not listening on vsock yet.
 func startVsockForwarder(ctx context.Context, unixSockPath, hostAddress string) error {
 	// The cloud-init bootcmd starts sshd-vsock.socket before sshd.service, so no retry is needed.
 	if err := readVsockSSHBanner(ctx, unixSockPath); err != nil {
 		return fmt.Errorf("no SSH banner on %q: %w", unixSockPath, err)
 	}
+	return serveVsockForwarder(ctx, unixSockPath, hostAddress)
+}
 
+// serveVsockForwarder starts listening on hostAddress and forwards to unixSockPath.
+func serveVsockForwarder(ctx context.Context, unixSockPath, hostAddress string) error {
 	var lc net.ListenConfig
 	l, err := lc.Listen(ctx, "tcp", hostAddress)
 	if err != nil {
@@ -263,6 +325,11 @@ func startVsockForwarder(ctx context.Context, unixSockPath, hostAddress string) 
 				DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 					var d net.Dialer
 					return d.DialContext(ctx, "unix", unixSockPath)
+				},
+				OnDialError: func(src net.Conn, err error) {
+					// Expected while krunkit is starting without a network.
+					logrus.WithError(err).Debug("Failed to dial the vsock port")
+					_ = src.Close()
 				},
 			}
 			p.HandleConn(conn)

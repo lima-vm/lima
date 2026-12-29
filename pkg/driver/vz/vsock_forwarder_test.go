@@ -6,6 +6,7 @@
 package vz
 
 import (
+	"errors"
 	"io"
 	"net"
 	"testing"
@@ -13,6 +14,17 @@ import (
 
 	"gotest.tools/v3/assert"
 )
+
+// TestVsockProxyDialError checks that the client is disconnected, so that it can retry,
+// when the guest is not listening on the vsock port yet.
+func TestVsockProxyDialError(t *testing.T) {
+	client, server := net.Pipe()
+	t.Cleanup(func() { _ = client.Close() })
+	p := newVsockProxy(func() (net.Conn, error) { return nil, errors.New("connection reset by peer") })
+	p.HandleConn(server)
+	_, err := client.Read(make([]byte, 1))
+	assert.ErrorIs(t, err, io.EOF)
+}
 
 // TestVsockProxyClientGoesAway checks that when the TCP client goes away in the
 // middle of a session, the guest sees its connection end, and the proxy returns.

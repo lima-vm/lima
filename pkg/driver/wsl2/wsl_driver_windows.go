@@ -18,6 +18,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/driver"
 	"github.com/lima-vm/lima/v2/pkg/freeport"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"github.com/lima-vm/lima/v2/pkg/limayaml"
 	"github.com/lima-vm/lima/v2/pkg/reflectutil"
 	"github.com/lima-vm/lima/v2/pkg/windows"
 )
@@ -99,6 +100,9 @@ func (l *LimaWslDriver) Validate(ctx context.Context) error {
 	// Configure, which deletion also uses, runs validateConfig, so this start-time check is here.
 	if cfg := l.Instance.Config; cfg != nil && cfg.NetworkOpts.HostLoopback != nil && !*cfg.NetworkOpts.HostLoopback {
 		return fmt.Errorf("field `networkOpts.hostLoopback: false` is not supported for vmType: %s", limatype.WSL2)
+	}
+	if cfg := l.Instance.Config; cfg != nil && !limayaml.NetworkEnabled(cfg) {
+		return fmt.Errorf("field `networkOpts.enabled: false` is not supported for vmType: %s", limatype.WSL2)
 	}
 	return validateConfig(ctx, l.Instance.Config)
 }

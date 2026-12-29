@@ -634,6 +634,7 @@ func (l *LimaVzDriver) Info(_ context.Context) driver.Info {
 		RosettaEnabled:        l.rosettaEnabled,
 		RosettaBinFmt:         l.rosettaBinFmt,
 		SupportedImageFormats: []string{string(raw.Type), string(asif.Type)},
+		NoNetwork:             true,
 	}
 	return info
 }

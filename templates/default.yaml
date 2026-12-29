@@ -700,6 +700,16 @@ plain: null
 nestedVirtualization: null
 
 networkOpts:
+  # When false, the VM is booted without any network device, so the guest cannot reach the host,
+  # the Internet, or other guests.
+  # - Only supported for Linux guests, with `vmType: vz` or `vmType: krunkit`. `networks` must be empty.
+  # - With `vmType: krunkit`, the guest still has a network device, but it is connected to nothing.
+  # - `limactl shell` and everything else that depends on SSH need `ssh.overVsock`, and systemd v256 or later
+  #   in the guest. Otherwise set `ssh.overVsock` to false, to boot without SSH.
+  # - Port forwarding from the host to the guest keeps working.
+  # - Packages cannot be installed on boot. `containerd.user` defaults to false for this reason.
+  # 🟢 Builtin default: true
+  enabled: null
   # When false, the guest cannot reach the host's loopback services (those bound to 127.0.0.1 or
   # to all interfaces) via "host.lima.internal" (192.168.5.2) on the default user-mode network.
   # DNS, outbound access to other hosts and `limactl shell` keep working.

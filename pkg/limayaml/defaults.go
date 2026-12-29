@@ -86,6 +86,19 @@ func HostResolverEnabled(l *limatype.LimaYAML) bool {
 	return l.HostResolver.Enabled == nil || *l.HostResolver.Enabled
 }
 
+// NetworkEnabled returns whether the VM has a network device.
+// A nil value is treated as true, which is the builtin default.
+func NetworkEnabled(l *limatype.LimaYAML) bool {
+	return l.NetworkOpts.Enabled == nil || *l.NetworkOpts.Enabled
+}
+
+// SSHAvailable returns whether the host has a way to reach the guest's SSH server.
+// Without a network device, that is only vsock. l must have been configured by the driver,
+// as the default value of ssh.overVsock depends on it.
+func SSHAvailable(l *limatype.LimaYAML) bool {
+	return NetworkEnabled(l) || (l.SSH.OverVsock != nil && *l.SSH.OverVsock)
+}
+
 // HostLoopbackEnabled returns whether the guest may reach the host's loopback services via `host.lima.internal`.
 // A nil value is treated as true, which is the builtin default.
 func HostLoopbackEnabled(l *limatype.LimaYAML) bool {
@@ -211,6 +224,7 @@ func builtinDefaults() *limatype.LimaYAML {
 		},
 		NestedVirtualization: new(false),
 		NetworkOpts: limatype.NetworkOpts{
+			Enabled:      new(true),
 			HostLoopback: new(true),
 		},
 		Plain: new(false),
@@ -425,7 +439,9 @@ func FillDefault(ctx context.Context, y, d, o *limatype.LimaYAML, filePath strin
 		// nerdctl is a Linux-only container runtime; only default
 		// containerd.user=true when the guest OS is Linux. Otherwise
 		// downloading the nerdctl archive (~250 MiB) is wasted I/O.
-		if *y.OS == limatype.LINUX {
+		// Rootless containerd also needs packages that most images lack,
+		// and they cannot be installed without a network.
+		if *y.OS == limatype.LINUX && NetworkEnabled(y) {
 			switch *y.Arch {
 			case limatype.X8664, limatype.AARCH64:
 				y.Containerd.User = new(true)

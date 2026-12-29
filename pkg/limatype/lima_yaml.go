@@ -350,6 +350,8 @@ type HostResolver struct {
 }
 
 type NetworkOpts struct {
+	// Enabled is false for a VM without any network device.
+	Enabled      *bool `yaml:"enabled,omitempty" json:"enabled,omitempty" jsonschema:"nullable"`
 	HostLoopback *bool `yaml:"hostLoopback,omitempty" json:"hostLoopback,omitempty" jsonschema:"nullable"`
 }
 

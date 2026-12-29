@@ -116,6 +116,9 @@ func handleInspectStatusAction(ctx context.Context, inst *limatype.Instance, ext
 		logrus.Debugf("external driver stderr: %s", stderrBuf.String())
 	}
 
+	// Keep the config, as the response lacks the fields that a driver older than Lima does not know,
+	// such as `networkOpts.enabled`.
+	respInst.Config = inst.Config
 	*inst = respInst
 	logrus.Debugf("Inspecting instance status action completed successfully for %#q", extDriverPath)
 	return string(inst.Status), nil

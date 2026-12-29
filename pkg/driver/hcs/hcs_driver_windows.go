@@ -29,6 +29,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/iso9660util"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
+	"github.com/lima-vm/lima/v2/pkg/limayaml"
 	"github.com/lima-vm/lima/v2/pkg/reflectutil"
 )
 
@@ -178,6 +179,9 @@ func (l *LimaHcsDriver) Validate(ctx context.Context) error {
 	// Configure, which deletion also uses, runs validateConfig, so this start-time check is here.
 	if cfg := l.Instance.Config; cfg != nil && cfg.NetworkOpts.HostLoopback != nil && !*cfg.NetworkOpts.HostLoopback {
 		return fmt.Errorf("field `networkOpts.hostLoopback: false` is not supported for vmType: %s", limatype.HCS)
+	}
+	if cfg := l.Instance.Config; cfg != nil && !limayaml.NetworkEnabled(cfg) {
+		return fmt.Errorf("field `networkOpts.enabled: false` is not supported for vmType: %s", limatype.HCS)
 	}
 	return validateConfig(ctx, l.Instance.Config)
 }

@@ -159,7 +159,7 @@ func New(ctx context.Context, instName string, stdout io.Writer, signalCh chan o
 	}
 
 	var udpDNSLocalPort, tcpDNSLocalPort int
-	if limayaml.HostResolverEnabled(inst.Config) {
+	if limayaml.NetworkEnabled(inst.Config) && limayaml.HostResolverEnabled(inst.Config) {
 		udpDNSLocalPort, err = freeport.UDP()
 		if err != nil {
 			return nil, err
@@ -446,7 +446,7 @@ func (a *HostAgent) Run(ctx context.Context) error {
 	}()
 	adjustNofileRlimit()
 
-	if limayaml.FirstUsernetIndex(a.instConfig) == -1 && limayaml.HostResolverEnabled(a.instConfig) {
+	if limayaml.NetworkEnabled(a.instConfig) && limayaml.FirstUsernetIndex(a.instConfig) == -1 && limayaml.HostResolverEnabled(a.instConfig) {
 		hosts := a.instConfig.HostResolver.Hosts
 		if hosts == nil {
 			hosts = make(map[string]string)
@@ -613,12 +613,17 @@ func (a *HostAgent) sshAddressPort() (sshAddress string, sshPort int) {
 
 // forwardGuestSockets forwards reverse guestSocket rules, and all of them when useSSHFwd
 // is set, over SSH; the other rules go over the gRPC tunnel.
+// Reverse rules are skipped when SSH is not available.
 func (a *HostAgent) forwardGuestSockets(ctx context.Context, useSSHFwd bool) {
 	sshAddress, sshPort := a.sshAddressPort()
 	dialContext := portfwd.DialContextToGRPCTunnel(a.getClient)
 	for _, rule := range a.instConfig.PortForwards {
 		if rule.GuestSocket != "" {
 			local := hostAddress(rule, &guestagentapi.IPPort{})
+			if rule.Reverse && !limayaml.SSHAvailable(a.instConfig) {
+				logrus.Warnf("Not forwarding %#q (host) to %#q (guest), as it needs SSH", local, rule.GuestSocket)
+				continue
+			}
 			if useSSHFwd || rule.Reverse {
 				_ = forwardSSH(ctx, a.sshConfig, sshAddress, sshPort, local, rule.GuestSocket, verbForward, rule.Reverse)
 			} else {
@@ -630,6 +635,9 @@ func (a *HostAgent) forwardGuestSockets(ctx context.Context, useSSHFwd bool) {
 
 // cancelGuestSocketForwards cancels the SSH forwards set up by forwardGuestSockets.
 func (a *HostAgent) cancelGuestSocketForwards(ctx context.Context, useSSHFwd bool) error {
+	if !limayaml.SSHAvailable(a.instConfig) {
+		return nil
+	}
 	var errs []error
 	sshAddress, sshPort := a.sshAddressPort()
 	for _, rule := range a.instConfig.PortForwards {
@@ -675,6 +683,18 @@ func (a *HostAgent) startHostAgentRoutines(ctx context.Context) error {
 		optionalReqs = a.optionalWinRequirements()
 		finalReqs = a.finalWinRequirements()
 	}
+	sshAvailable := limayaml.SSHAvailable(a.instConfig)
+	guestAgentTimeout := time.Minute
+	if !sshAvailable {
+		logrus.Warn("SSH is not available, because networking is disabled and SSH over vsock is not enabled. " +
+			"Everything that depends on SSH is skipped, such as readiness probes, reverse-sshfs mounts, and static port forwards. " +
+			"The boot scripts may be still running when the instance gets ready.")
+		essentialReqs, optionalReqs, finalReqs = nil, nil, nil
+		// The guest has not booted yet at this point, unlike when the essential requirements were satisfied.
+		// This has to be shorter than instance.DefaultWatchHostAgentEventsTimeout, so that `limactl start`
+		// reports the missing guest agent rather than its own timeout.
+		guestAgentTimeout = 9 * time.Minute
+	}
 	totalSteps := len(essentialReqs) + len(optionalReqs) + len(finalReqs)
 	if hasGuestAgentDaemon {
 		totalSteps++ // for the explicit "guest agent is running" wait
@@ -692,7 +712,7 @@ func (a *HostAgent) startHostAgentRoutines(ctx context.Context) error {
 		}
 	}
 
-	if *a.instConfig.SSH.ForwardAgent {
+	if sshAvailable && *a.instConfig.SSH.ForwardAgent {
 		switch {
 		case *a.instConfig.Plain:
 			logrus.Warn("Running in plain mode. Ignoring ssh.forwardAgent")
@@ -712,7 +732,7 @@ ln -sf "${SSH_AUTH_SOCK}" /run/host-services/ssh-auth.sock`
 			}
 		}
 	}
-	if *a.instConfig.MountType == limatype.REVSSHFS && !*a.instConfig.Plain {
+	if sshAvailable && *a.instConfig.MountType == limatype.REVSSHFS && !*a.instConfig.Plain {
 		mounts, err := a.setupMounts(ctx)
 		if err != nil {
 			errs = append(errs, err)
@@ -746,12 +766,14 @@ ln -sf "${SSH_AUTH_SOCK}" /run/host-services/ssh-auth.sock`
 	}
 
 	staticPortForwards := a.separateStaticPortForwards()
-	a.addStaticPortForwardsFromList(ctx, staticPortForwards)
+	if sshAvailable {
+		a.addStaticPortForwardsFromList(ctx, staticPortForwards)
+	}
 
 	if hasGuestAgentDaemon {
 		go a.watchGuestAgentEvents(ctx)
 		go a.startTimeSync(ctx)
-		if a.showProgress {
+		if sshAvailable && a.showProgress {
 			cloudInitDone := make(chan struct{})
 			go func() {
 				timeoutCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -785,7 +807,7 @@ ln -sf "${SSH_AUTH_SOCK}" /run/host-services/ssh-auth.sock`
 				Description: "Guest agent to be running",
 				Done:        true,
 			})
-		case <-time.After(time.Minute):
+		case <-time.After(guestAgentTimeout):
 			a.emitRequirementProgress(ctx, &events.RequirementProgress{
 				Step:        step,
 				Total:       totalSteps,
@@ -797,6 +819,10 @@ ln -sf "${SSH_AUTH_SOCK}" /run/host-services/ssh-auth.sock`
 	}
 	if err := a.waitForRequirements(ctx, "final", finalReqs, &step, totalSteps); err != nil {
 		errs = append(errs, err)
+	}
+	if !sshAvailable {
+		// Nothing is copied to the host, so there is nothing to delete on stop either.
+		return errors.Join(errs...)
 	}
 	// Copy all config files _after_ the requirements are done
 	for _, rule := range a.instConfig.CopyToHost {
@@ -846,7 +872,7 @@ func (a *HostAgent) watchGuestAgentEvents(ctx context.Context) {
 
 	// Setup all socket forwards and defer their teardown
 
-	useSSHFwd := useSSHPortForwarder()
+	useSSHFwd := a.useSSHPortForwarder()
 	if !a.driver.Info(ctx).Features.SkipSocketForwarding {
 		logrus.Debugf("Forwarding unix sockets")
 		a.forwardGuestSockets(ctx, useSSHFwd)
@@ -920,7 +946,12 @@ func (a *HostAgent) watchGuestAgentEvents(ctx context.Context) {
 		if err == nil {
 			if err := a.processGuestAgentEvents(ctx, client); err != nil {
 				if !errors.Is(err, context.Canceled) {
-					logrus.WithError(err).Warn("guest agent events closed unexpectedly")
+					level := logrus.WarnLevel
+					if !limayaml.SSHAvailable(a.instConfig) && !a.guestAgentWasAlive() {
+						// Expected, as the guest agent is polled from the beginning of the boot.
+						level = logrus.DebugLevel
+					}
+					logrus.WithError(err).Log(level, "guest agent events closed unexpectedly")
 				}
 			}
 		} else {
@@ -934,6 +965,16 @@ func (a *HostAgent) watchGuestAgentEvents(ctx context.Context) {
 		case <-time.After(retryDelay):
 		}
 		retryDelay = min(retryDelay*2, 10*time.Second)
+	}
+}
+
+// guestAgentWasAlive returns whether the guest agent has been reached at least once.
+func (a *HostAgent) guestAgentWasAlive() bool {
+	select {
+	case <-a.guestAgentAliveCh:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -1049,7 +1090,7 @@ func (a *HostAgent) processGuestAgentEvents(ctx context.Context, client *guestag
 				return fmt.Errorf("guest agent reported invalid IP %#q", f.Ip)
 			}
 		}
-		if useSSHPortForwarder() {
+		if a.useSSHPortForwarder() {
 			a.portForwarder.OnEvent(ctx, ev)
 		} else {
 			dialContext := portfwd.DialContextToGRPCTunnel(a.getClient)
@@ -1072,7 +1113,10 @@ const (
 	verbCancel  = "cancel"
 )
 
-func useSSHPortForwarder() bool {
+func (a *HostAgent) useSSHPortForwarder() bool {
+	if !limayaml.SSHAvailable(a.instConfig) {
+		return false
+	}
 	// History of the default value of useSSHFwd:
 	// - v0.1.0:        true  (effectively)
 	// - v1.0.0:        false

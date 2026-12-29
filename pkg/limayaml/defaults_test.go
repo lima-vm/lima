@@ -337,6 +337,7 @@ func TestFillDefault(t *testing.T) {
 	}
 
 	expect.NestedVirtualization = new(false)
+	expect.NetworkOpts.Enabled = new(true)
 	expect.NetworkOpts.HostLoopback = new(true)
 	expect.TPM = new(false)
 
@@ -456,7 +457,7 @@ func TestFillDefault(t *testing.T) {
 			},
 		},
 		NestedVirtualization: new(true),
-		NetworkOpts:          limatype.NetworkOpts{HostLoopback: new(false)},
+		NetworkOpts:          limatype.NetworkOpts{Enabled: new(true), HostLoopback: new(false)},
 		User: limatype.User{
 			Name:             new("xxx"),
 			Comment:          new("Foo Bar"),
@@ -689,7 +690,7 @@ func TestFillDefault(t *testing.T) {
 			RemoveDefaults: new(true),
 		},
 		NestedVirtualization: new(false),
-		NetworkOpts:          limatype.NetworkOpts{HostLoopback: new(true)},
+		NetworkOpts:          limatype.NetworkOpts{Enabled: new(true), HostLoopback: new(true)},
 		User: limatype.User{
 			Name:             new("foo"),
 			Comment:          new("foo bar baz"),
@@ -800,6 +801,35 @@ func TestFillDefaultHostLoopback(t *testing.T) {
 	}
 	// A config that was never filled counts as the builtin default.
 	assert.Assert(t, HostLoopbackEnabled(&limatype.LimaYAML{}))
+}
+
+func TestFillDefaultNetworkDisabled(t *testing.T) {
+	fill := func(y limatype.LimaYAML) *limatype.LimaYAML {
+		y.OS = new(limatype.LINUX)
+		y.Arch = new(limatype.AARCH64)
+		FillDefault(t.Context(), &y, &limatype.LimaYAML{}, &limatype.LimaYAML{}, "test.yaml", false)
+		return &y
+	}
+	assert.Assert(t, NetworkEnabled(&limatype.LimaYAML{}))
+	y := fill(limatype.LimaYAML{})
+	assert.Assert(t, NetworkEnabled(y))
+	assert.Assert(t, SSHAvailable(y))
+	assert.Equal(t, *y.Containerd.User, true)
+
+	disabled := limatype.NetworkOpts{Enabled: new(false)}
+	y = fill(limatype.LimaYAML{NetworkOpts: disabled})
+	assert.Assert(t, !NetworkEnabled(y))
+	assert.Assert(t, !SSHAvailable(y))
+	// The dependencies of rootless containerd cannot be installed.
+	assert.Equal(t, *y.Containerd.User, false)
+
+	y = fill(limatype.LimaYAML{
+		NetworkOpts: disabled,
+		SSH:         limatype.SSH{OverVsock: new(true)},
+		Containerd:  limatype.Containerd{User: new(true)},
+	})
+	assert.Assert(t, SSHAvailable(y))
+	assert.Equal(t, *y.Containerd.User, true)
 }
 
 func TestContainerdDefault(t *testing.T) {

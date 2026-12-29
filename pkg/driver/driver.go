@@ -182,4 +182,9 @@ type DriverFeatures struct {
 	// in CreateDisk should list every format it can convert from, not just the
 	// format it ultimately boots.
 	SupportedImageFormats []string `json:"supportedImageFormats,omitempty"`
+	// NoNetwork reports that the driver supports `networkOpts.enabled: false`,
+	// i.e., that it can boot the VM without connecting it to any network.
+	// Lima refuses to use a driver that does not report it for such an instance,
+	// as a driver that predates the option would silently connect the VM.
+	NoNetwork bool `json:"noNetwork,omitempty"`
 }

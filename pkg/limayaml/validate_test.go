@@ -844,3 +844,30 @@ func TestValidateAudioInterfaceKeepsOtherErrors(t *testing.T) {
 	assert.ErrorContains(t, err, "field `images` must be set")
 	assert.ErrorContains(t, err, "field `audio.interface` must be `hda` or `virtio`; got `bogus-audio`")
 }
+
+func TestValidateNetworkDisabled(t *testing.T) {
+	const base = `networkOpts: {"enabled": false}
+images: [{"location": "/"}]
+`
+	tests := []struct {
+		name, extra, wantErr string
+	}{
+		{name: "linux", extra: "os: Linux"},
+		{name: "networks", extra: `networks: [{"vzNAT": true}]`, wantErr: "field `networks` must be empty when field `networkOpts.enabled` is false"},
+		{name: "freebsd", extra: "os: FreeBSD", wantErr: "`networkOpts.enabled: false` is only supported for Linux guests"},
+		{name: "darwin", extra: "os: Darwin", wantErr: "`networkOpts.enabled: false` is only supported for Linux guests"},
+		{name: "windows", extra: "os: Windows\narch: x86_64\nvmType: qemu", wantErr: "`networkOpts.enabled: false` is only supported for Linux guests"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			y, err := Load(t.Context(), []byte(base+tt.extra), "lima.yaml")
+			assert.NilError(t, err)
+			err = Validate(y, false)
+			if tt.wantErr == "" {
+				assert.NilError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tt.wantErr)
+			}
+		})
+	}
+}
