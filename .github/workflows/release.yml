@@ -104,6 +104,9 @@ jobs:
       run: make artifacts-misc
     - name: "Validate artifacts"
       run: ./hack/validate-artifact.sh ./_artifacts/*.tar.gz ./_artifacts/*.zip
+    # Source archives do not contain the binaries checked by validate-artifact.sh.
+    - name: "Make source archive"
+      run: make artifacts-source
     - name: "SHA256SUMS"
       run: |
         ( cd _artifacts; sha256sum *.tar.gz *.zip ) | tee /tmp/SHA256SUMS
