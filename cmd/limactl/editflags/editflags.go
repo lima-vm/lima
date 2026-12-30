@@ -350,7 +350,11 @@ func YQExpressions(flags *flag.FlagSet, newInstance bool, params map[string]stri
 						return nil, fmt.Errorf("network name must be `vzNAT` or `lima:*`, got %#q", s)
 					}
 				}
-				expr := fmt.Sprintf(`.networks += [%s] | .networks |= unique_by(.lima)`, strings.Join(networks, ","))
+				// A network is identified by whichever of lima/socket/vzNAT it
+				// carries; they are mutually exclusive. Keying on that single
+				// value compares the value itself, so re-adding an entry that is
+				// quoted or carries a comment still deduplicates.
+				expr := fmt.Sprintf(`.networks += [%s] | .networks |= unique_by(.lima // .socket // .vzNAT)`, strings.Join(networks, ","))
 				return []string{expr}, nil
 			},
 			false,
