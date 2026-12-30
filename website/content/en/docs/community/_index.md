@@ -37,3 +37,6 @@ Follow us for project updates, release announcements, and community news:
 ### GUI
 - [Lima xbar plugin](https://github.com/unixorn/lima-xbar-plugin): [xbar](https://xbarapp.com/) plugin to start/stop VMs from the menu bar and see their running status.
 - [lima-gui](https://github.com/afbjorklund/lima-gui): Qt GUI for Lima
+
+### Local CI
+- [LIRCI](https://github.com/ArtGurianov/lirci): Runs and resumes CI jobs in a dedicated Lima VM on Apple Silicon.
