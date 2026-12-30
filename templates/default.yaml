@@ -228,7 +228,7 @@ containerd:
 # EXPERIMENTAL Alternatively the script can be provided using the "file" property. This file is read when the instance
 # is created and then stored under the "script" property. When "file" is specified "script" must be empty.
 # The "file" property can either be a string (URL), or an object with a "url" and "digest" properties.
-# The "digest" property is currently unused.
+# The "digest" property is not yet implemented, and Lima rejects a template that sets it.
 # Relative script files will be resolved relative to the location of the template file.
 # 🟢 Builtin default: []
 # provision:
@@ -243,7 +243,6 @@ containerd:
 # - mode: user
 #   file:
 #     url: user-provisioning.sh
-#     digest: deadbeef
 # # `boot` is executed directly by /bin/sh as part of cloud-init-local.service's early boot process,
 # # which is why there is no hash-bang specified in the example
 # # See cloud-init docs for more info https://docs.cloud-init.io/en/latest/reference/examples.html#run-commands-on-first-boot
@@ -333,7 +332,7 @@ containerd:
 # EXPERIMENTAL Alternatively the script can be provided using the "file" property. This file is read when the instance
 # is created and then stored under the "script" property. When "file" is specified "script" must be empty.
 # The "file" property can either be a string (URL), or an object with a "url" and "digest" properties.
-# The "digest" property is currently unused.
+# The "digest" property is not yet implemented, and Lima rejects a template that sets it.
 # Relative script files will be resolved relative to the location of the template file.
 # 🟢 Builtin default: []
 # probes:
@@ -366,8 +365,8 @@ minimumLimaVersion: 2.0.0
 # is created, and the combined template is stored in the instance directory.
 # This setting can be either a single string (URL), or a list of locators.
 # A locator is again either a string (URL), or an object with "url" and "digest" properties, e.g.
-# base: [{url: ./base.yaml, digest: decafbad}, …]
-# The "digest" property is currently unused.
+# base: [{url: ./base.yaml}, …]
+# The "digest" property is not yet implemented, and Lima rejects a template that sets it.
 # Any relative base template name will be resolved relative to the location of the main template.
 # 🟢 Builtin default: no base template
 # 🔵 This file: Ubuntu images and default mount points

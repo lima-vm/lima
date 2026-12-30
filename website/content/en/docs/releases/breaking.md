@@ -13,6 +13,8 @@ weight: 20
   A value in `override.yaml` replaces the one in the instance's `lima.yaml`. This also affects existing instances
   on the next start. Previously, only `message` used these values; the other settings (e.g. `mounts`, `provision`)
   only saw the `param` values of the instance's own `lima.yaml`.
+- A template that sets a `digest` on a `provision` or `probes` file is now rejected. Previously, Lima ignored the digest
+  and used the file without checking it. Remove the digest to use the template. Existing instances are not affected.
 
 ## v2.3.0
 - The experimental `_LIMA_WINDOWS_EXTRA_PATH` environment variable was removed. It prepended directories to

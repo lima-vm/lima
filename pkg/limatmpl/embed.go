@@ -641,6 +641,10 @@ func (tmpl *Template) embedAllScripts(ctx context.Context, embedAll bool) error 
 		if p.File == nil {
 			continue
 		}
+		// limayaml.Validate rejects a digest too, but it runs after embedding, which removes the digest.
+		if p.File.Digest != nil {
+			return fmt.Errorf("probe file %#q in %#q has specified a digest; digest support is not yet implemented", p.File.URL, tmpl.Locator)
+		}
 		// Don't overwrite existing script. This should throw an error during validation.
 		if p.Script != nil && *p.Script != "" {
 			continue
@@ -657,6 +661,9 @@ func (tmpl *Template) embedAllScripts(ctx context.Context, embedAll bool) error 
 	for i, p := range tmpl.Config.Provision {
 		if p.File == nil {
 			continue
+		}
+		if p.File.Digest != nil {
+			return fmt.Errorf("provision file %#q in %#q has specified a digest; digest support is not yet implemented", p.File.URL, tmpl.Locator)
 		}
 		newName := "script"
 		switch p.Mode {
