@@ -4,15 +4,20 @@
 package hostagent
 
 import (
+	"bytes"
+	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"gotest.tools/v3/assert"
 	is "gotest.tools/v3/assert/cmp"
 
+	"github.com/lima-vm/lima/v2/pkg/hostagent/events"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 )
 
@@ -63,4 +68,23 @@ func TestWriteSSHConfigFileAtomic(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, len(entries), 1)
 	assert.Equal(t, entries[0].Name(), filenames.SSHConfig)
+}
+
+func TestEmitEventDoesNotRepeatOneShotFields(t *testing.T) {
+	var buf bytes.Buffer
+	a := &HostAgent{eventEnc: json.NewEncoder(&buf)}
+	a.emitCloudInitProgressEvent(t.Context(), &events.CloudInitProgress{LogLine: "line"})
+	a.emitVsockEvent(t.Context(), &events.VsockEvent{Type: events.VsockEventStarted})
+	a.emitPortForwardEvent(t.Context(), &events.PortForwardEvent{Type: events.PortForwardEventForwarding, Protocol: "tcp"})
+	a.emitRequirementProgress(t.Context(), &events.RequirementProgress{Step: 1, Total: 1})
+	a.emitCloudInitProgressEvent(t.Context(), &events.CloudInitProgress{Completed: true})
+
+	dec := json.NewDecoder(&buf)
+	for _, field := range []string{"cloudInitProgress", "vsock", "portForward", "requirementProgress", "cloudInitProgress"} {
+		var ev struct {
+			Status map[string]json.RawMessage `json:"status"`
+		}
+		assert.NilError(t, dec.Decode(&ev))
+		assert.Check(t, is.DeepEqual(slices.Sorted(maps.Keys(ev.Status)), []string{field}), "fields of the %s event", field)
+	}
 }
