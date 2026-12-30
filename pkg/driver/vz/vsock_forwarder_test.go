@@ -51,10 +51,13 @@ func TestVsockProxyClientGoesAway(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, string(buf), "pong")
 
+	// net.Pipe refuses a deadline once its other end is closed, and the proxy
+	// can close that end as soon as the client goes away.
+	assert.NilError(t, guest.SetReadDeadline(time.Now().Add(5*time.Second)))
+
 	// The client goes away while the guest is waiting for input.
 	assert.NilError(t, client.Close())
 
-	assert.NilError(t, guest.SetReadDeadline(time.Now().Add(5*time.Second)))
 	_, err = guest.Read(buf)
 	assert.ErrorIs(t, err, io.EOF)
 
