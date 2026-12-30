@@ -6,6 +6,7 @@ package hostagent
 import (
 	"container/list"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -159,15 +160,28 @@ type inotifyCacheEntry struct {
 // once; once enough paths were active those echoes refilled the map and the
 // wipe repeated forever.
 type inotifyEventCache struct {
-	index   map[string]*list.Element
-	pending list.List
-	echoed  list.List
+	index      map[string]*list.Element
+	pending    list.List
+	echoed     list.List
+	pathExists func(string) bool
 }
 
 func newInotifyEventCache() *inotifyEventCache {
 	return &inotifyEventCache{
 		index: make(map[string]*list.Element, CacheSize),
+		pathExists: func(p string) bool {
+			_, err := os.Stat(p)
+			return !errors.Is(err, os.ErrNotExist)
+		},
 	}
+}
+
+func (c *inotifyEventCache) exists(p string) bool {
+	if c.pathExists != nil {
+		return c.pathExists(p)
+	}
+	_, err := os.Stat(p)
+	return !errors.Is(err, os.ErrNotExist)
 }
 
 func (c *inotifyEventCache) length() int {
@@ -242,7 +256,7 @@ func (c *inotifyEventCache) makeRoom() {
 	}
 	if elem := c.pending.Front(); elem != nil {
 		entry := elem.Value.(*inotifyCacheEntry)
-		if time.Since(entry.addedAt) >= inotifyPendingStaleTTL {
+		if time.Since(entry.addedAt) >= inotifyPendingStaleTTL && !c.exists(entry.path) {
 			c.remove(&c.pending, elem)
 			return
 		}
