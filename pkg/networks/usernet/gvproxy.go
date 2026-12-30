@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -48,6 +49,7 @@ const gatewayMacAddr = "5a:94:ef:e4:0c:dd"
 
 func StartGVisorNetstack(ctx context.Context, gVisorOpts *GVisorNetstackOpts) error {
 	opts = gVisorOpts
+	log.SetOutput(&sshDialErrorFilter{Writer: log.Writer()})
 
 	config, err := netstackConfiguration(opts)
 	if err != nil {
