@@ -112,8 +112,6 @@ func TestRenderTemplate(t *testing.T) {
 	<string>/some/path</string>
 	<key>ExitTimeOut</key>
 	<integer>60</integer>
-	<key>ProcessType</key>
-	<string>Background</string>
 </dict>
 </plist>
 `,
@@ -158,8 +156,6 @@ func TestRenderTemplate(t *testing.T) {
 	<string>/some/path</string>
 	<key>ExitTimeOut</key>
 	<integer>60</integer>
-	<key>ProcessType</key>
-	<string>Background</string>
 </dict>
 </plist>
 `,
@@ -207,8 +203,6 @@ func TestRenderTemplate(t *testing.T) {
 	<string>/some/path</string>
 	<key>ExitTimeOut</key>
 	<integer>60</integer>
-	<key>ProcessType</key>
-	<string>Background</string>
 </dict>
 </plist>
 `,
@@ -258,8 +252,6 @@ func TestRenderTemplate(t *testing.T) {
 	<string>/some/path</string>
 	<key>ExitTimeOut</key>
 	<integer>60</integer>
-	<key>ProcessType</key>
-	<string>Background</string>
 </dict>
 </plist>
 `,
