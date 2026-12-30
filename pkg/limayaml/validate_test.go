@@ -844,3 +844,30 @@ func TestValidateAudioInterfaceKeepsOtherErrors(t *testing.T) {
 	assert.ErrorContains(t, err, "field `images` must be set")
 	assert.ErrorContains(t, err, "field `audio.interface` must be `hda` or `virtio`; got `bogus-audio`")
 }
+
+func TestValidateVideoSize(t *testing.T) {
+	images := `images: [{"location": "/"}]`
+	for _, tc := range []struct {
+		video   string
+		wantErr []string
+	}{
+		{video: `{}`},
+		{video: `{"width": 2560, "height": 1440}`},
+		{video: `{"width": 2560}`},
+		{video: `{"width": 0}`, wantErr: []string{"field `video.width` must be positive, got 0"}},
+		{video: `{"width": -1, "height": -2}`, wantErr: []string{
+			"field `video.width` must be positive, got -1",
+			"field `video.height` must be positive, got -2",
+		}},
+	} {
+		y, err := Load(t.Context(), []byte("video: "+tc.video+"\n"+images), "lima.yaml")
+		assert.NilError(t, err)
+		err = Validate(y, false)
+		if len(tc.wantErr) == 0 {
+			assert.NilError(t, err, tc.video)
+		}
+		for _, wantErr := range tc.wantErr {
+			assert.ErrorContains(t, err, wantErr)
+		}
+	}
+}

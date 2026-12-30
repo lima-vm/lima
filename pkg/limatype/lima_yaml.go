@@ -242,8 +242,11 @@ type VNCOptions struct {
 
 type Video struct {
 	// Display is a QEMU display string
-	Display *string    `yaml:"display,omitempty" json:"display,omitempty" jsonschema:"nullable"`
-	VNC     VNCOptions `yaml:"vnc,omitempty" json:"vnc,omitempty"`
+	Display *string `yaml:"display,omitempty" json:"display,omitempty" jsonschema:"nullable"`
+	// Width and Height default values depend on the driver
+	Width  *int       `yaml:"width,omitempty" json:"width,omitempty" jsonschema:"nullable"`
+	Height *int       `yaml:"height,omitempty" json:"height,omitempty" jsonschema:"nullable"`
+	VNC    VNCOptions `yaml:"vnc,omitempty" json:"vnc,omitempty"`
 }
 
 type ProvisionMode string

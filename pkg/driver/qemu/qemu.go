@@ -543,6 +543,31 @@ func resolveCPUType(y *limatype.LimaYAML, qemuVersion *semver.Version) string {
 	return cpuType[*y.Arch]
 }
 
+// graphicsDevice returns the QEMU device for the display.
+func graphicsDevice(y *limatype.LimaYAML) string {
+	var device string
+	switch *y.Arch {
+	// FIXME: use virtio-gpu on all the architectures
+	case limatype.X8664, limatype.RISCV64:
+		device = "virtio-vga"
+	default:
+		if *y.OS == limatype.WINDOWS {
+			if y.Video.Width != nil || y.Video.Height != nil {
+				logrus.Warn("`video.width` and `video.height` are not supported for Windows guests on this architecture. Ignoring them.")
+			}
+			return "ramfb"
+		}
+		device = "virtio-gpu"
+	}
+	if y.Video.Width != nil {
+		device += fmt.Sprintf(",xres=%d", *y.Video.Width)
+	}
+	if y.Video.Height != nil {
+		device += fmt.Sprintf(",yres=%d", *y.Video.Height)
+	}
+	return device
+}
+
 func Cmdline(ctx context.Context, cfg Config) (exe string, args []string, err error) {
 	y := cfg.LimaYAML
 	exe, args, err = Exe(*y.Arch)
@@ -992,17 +1017,7 @@ func Cmdline(ctx context.Context, cfg Config) (exe string, args []string, err er
 	}
 
 	if *y.Video.Display != "none" {
-		switch *y.Arch {
-		// FIXME: use virtio-gpu on all the architectures
-		case limatype.X8664, limatype.RISCV64:
-			args = append(args, "-device", "virtio-vga")
-		default:
-			if *y.OS == limatype.WINDOWS {
-				args = append(args, "-device", "ramfb")
-			} else {
-				args = append(args, "-device", "virtio-gpu")
-			}
-		}
+		args = append(args, "-device", graphicsDevice(y))
 		args = append(args, "-device", "virtio-keyboard-pci")
 		args = append(args, "-device", "virtio-"+input+"-pci")
 	} else {

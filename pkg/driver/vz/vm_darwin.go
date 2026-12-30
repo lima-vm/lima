@@ -741,10 +741,11 @@ func attachDisplay(inst *limatype.Instance, vmConfig *vz.VirtualMachineConfigura
 	if attach, err := hasGraphicsDevice(*inst.Config.Video.Display); err != nil || !attach {
 		return err
 	}
+	width, height := int64(*inst.Config.Video.Width), int64(*inst.Config.Video.Height)
 	var graphicsDeviceConfiguration vz.GraphicsDeviceConfiguration
 	if *inst.Config.OS == limatype.DARWIN {
 		var err error
-		graphicsDeviceConfiguration, err = newMacGraphicsDeviceConfiguration(1920, 1200, 80)
+		graphicsDeviceConfiguration, err = newMacGraphicsDeviceConfiguration(width, height, 80)
 		if err != nil {
 			return err
 		}
@@ -754,7 +755,7 @@ func attachDisplay(inst *limatype.Instance, vmConfig *vz.VirtualMachineConfigura
 		if err != nil {
 			return err
 		}
-		scanoutConfiguration, err := vz.NewVirtioGraphicsScanoutConfiguration(1920, 1200)
+		scanoutConfiguration, err := vz.NewVirtioGraphicsScanoutConfiguration(width, height)
 		if err != nil {
 			return err
 		}

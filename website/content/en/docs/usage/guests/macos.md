@@ -133,6 +133,21 @@ For an existing instance, stop it and run `limactl edit --set '.video.display="h
 A macOS 27.2.1 guest installs and boots with either value.
 `limactl screenshot` needs the window, so it is not available with `headless`.
 
+### Setting the display size
+| ⚡ Requirement | Lima >= 2.4 |
+|-------------------|-------------|
+
+The display size is 1920x1200 by default. Set `video.width` and `video.height` to change it:
+
+```bash
+limactl start --set '.video.width=1280 | .video.height=800' template:macos
+```
+
+With `video.display` set to `headless`, this is the size in pixels.
+With a window, this is the initial size of the window, and the guest display may follow the window:
+on a Retina display, a 1280x800 window gives the guest 2560x1600 pixels.
+Choose a size that fits the screen, because the window is not shrunk to fit.
+
 ## Caveats
 - No support for automatic port forwarding.
   Use `ssh -L` to manually set up port forwarding, or,

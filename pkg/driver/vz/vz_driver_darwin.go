@@ -180,6 +180,13 @@ func fillConfig(cfg *limatype.LimaYAML) error {
 		cfg.SSH.OverVsock = new(*cfg.OS == limatype.LINUX)
 	}
 
+	if cfg.Video.Width == nil {
+		cfg.Video.Width = new(1920)
+	}
+	if cfg.Video.Height == nil {
+		cfg.Video.Height = new(1200)
+	}
+
 	var vzOpts limatype.VZOpts
 	if err := limayaml.Convert(cfg.VMOpts[limatype.VZ], &vzOpts, "vmOpts.vz"); err != nil {
 		logrus.WithError(err).Warnf("Couldn't convert %#q", cfg.VMOpts[limatype.VZ])
@@ -522,7 +529,8 @@ func (l *LimaVzDriver) canRunGUI() bool {
 func (l *LimaVzDriver) RunGUI(_ context.Context) error {
 	if l.canRunGUI() {
 		title := fmt.Sprintf("Lima: %s", l.Instance.Name)
-		return l.machine.StartGraphicApplication(1920, 1200, vz.WithWindowTitle(title))
+		video := l.Instance.Config.Video
+		return l.machine.StartGraphicApplication(float64(*video.Width), float64(*video.Height), vz.WithWindowTitle(title))
 	}
 	return fmt.Errorf("RunGUI is not supported for the given driver '%s' and display '%s'", "vz", *l.Instance.Config.Video.Display)
 }

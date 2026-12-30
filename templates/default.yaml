@@ -506,6 +506,14 @@ video:
   # without a window), and "none" (no display device).
   # 🟢 Builtin default: "none"
   display: null
+  # Size of the display in pixels, for vmType: vz and qemu. Ignored when display is "none".
+  # When vz opens a window, this is the initial size of the window, and the display size in
+  # the guest may differ. Choose a size that fits the screen, because the window is not
+  # shrunk to fit.
+  # 🟢 Builtin default: 1920 for vz, QEMU's own default for qemu (1280 since QEMU 7.0)
+  width: null
+  # 🟢 Builtin default: 1200 for vz, QEMU's own default for qemu (800 since QEMU 7.0)
+  height: null
   # VNC (Virtual Network Computing) is a platform-independent graphical
   # desktop-sharing system that uses the Remote Frame Buffer protocol (RFB)
   vnc:

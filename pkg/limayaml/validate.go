@@ -117,6 +117,13 @@ func Validate(y *limatype.LimaYAML, warn bool) error {
 		errs = errors.Join(errs, fmt.Errorf("field `disk` has an invalid value: %w", err))
 	}
 
+	if width := y.Video.Width; width != nil && *width <= 0 {
+		errs = errors.Join(errs, fmt.Errorf("field `video.width` must be positive, got %d", *width))
+	}
+	if height := y.Video.Height; height != nil && *height <= 0 {
+		errs = errors.Join(errs, fmt.Errorf("field `video.height` must be positive, got %d", *height))
+	}
+
 	for i, disk := range y.AdditionalDisks {
 		if err := identifiers.Validate(disk.Name); err != nil {
 			errs = errors.Join(errs, fmt.Errorf("field `additionalDisks[%d].name is invalid`: %w", i, err))
