@@ -126,7 +126,7 @@ func setupEnv(instConfigEnv map[string]string, propagateProxyEnv, hostLoopback b
 	return env, nil
 }
 
-func templateArgs(ctx context.Context, bootScripts bool, instDir, name string, instConfig *limatype.LimaYAML, udpDNSLocalPort, tcpDNSLocalPort, vsockPort int, virtioPort string, noCloudInit, rosettaEnabled, rosettaBinFmt bool) (*TemplateArgs, error) {
+func templateArgs(ctx context.Context, bootScripts bool, instDir, name string, instConfig *limatype.LimaYAML, udpDNSLocalPort, tcpDNSLocalPort, vsockPort int, virtioPort string, noCloudInit, rosettaEnabled, rosettaBinFmt, gatewayDNS bool) (*TemplateArgs, error) {
 	if err := limayaml.Validate(instConfig, false); err != nil {
 		return nil, err
 	}
@@ -198,7 +198,7 @@ func templateArgs(ctx context.Context, bootScripts bool, instDir, name string, i
 			return nil, err
 		}
 		args.SlirpGateway = usernet.GatewayIP(subnet)
-		if *instConfig.VMType == limatype.VZ {
+		if gatewayDNS {
 			args.SlirpDNS = usernet.GatewayIP(subnet)
 		} else {
 			args.SlirpDNS = usernet.DNSIP(subnet)
@@ -334,7 +334,7 @@ func templateArgs(ctx context.Context, bootScripts bool, instDir, name string, i
 		for _, addr := range instConfig.DNS {
 			args.DNSAddresses = append(args.DNSAddresses, addr.String())
 		}
-	case firstUsernetIndex != -1 || *instConfig.VMType == limatype.VZ:
+	case firstUsernetIndex != -1 || gatewayDNS:
 		args.DNSAddresses = append(args.DNSAddresses, args.SlirpDNS)
 	case limayaml.HostResolverEnabled(instConfig):
 		args.UDPDNSLocalPort = udpDNSLocalPort
@@ -404,7 +404,7 @@ func templateArgs(ctx context.Context, bootScripts bool, instDir, name string, i
 	return &args, nil
 }
 
-func GenerateCloudConfig(ctx context.Context, instDir, name string, instConfig *limatype.LimaYAML) error {
+func GenerateCloudConfig(ctx context.Context, instDir, name string, instConfig *limatype.LimaYAML, features ...driver.DriverFeatures) error {
 	// If VM type is Windows, delete existing cloud config file because cloud-config is not supported.
 	if instConfig.OS != nil && *instConfig.OS == limatype.WINDOWS {
 		if err := os.Remove(filepath.Join(instDir, filenames.CloudConfig)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -413,7 +413,9 @@ func GenerateCloudConfig(ctx context.Context, instDir, name string, instConfig *
 		return nil
 	}
 
-	args, err := templateArgs(ctx, false, instDir, name, instConfig, 0, 0, 0, "", false, false, false)
+	// Keep callers that only need the DNS-free preview source compatible.
+	gatewayDNS := len(features) > 0 && features[0].GatewayDNS
+	args, err := templateArgs(ctx, false, instDir, name, instConfig, 0, 0, 0, "", false, false, false, gatewayDNS)
 	if err != nil {
 		return err
 	}
@@ -438,7 +440,7 @@ func GenerateCloudConfig(ctx context.Context, instDir, name string, instConfig *
 // GenerateISO9660 generates the cidata ISO9660 image (or directory, for noCloudInit)
 // in instDir. It returns the instance ID, which changes on every boot.
 func GenerateISO9660(ctx context.Context, drv driver.Driver, instDir, name string, instConfig *limatype.LimaYAML, udpDNSLocalPort, tcpDNSLocalPort int, guestAgentBinary, nerdctlArchive string, vsockPort int, virtioPort string, noCloudInit, rosettaEnabled, rosettaBinFmt bool) (string, error) {
-	args, err := templateArgs(ctx, true, instDir, name, instConfig, udpDNSLocalPort, tcpDNSLocalPort, vsockPort, virtioPort, noCloudInit, rosettaEnabled, rosettaBinFmt)
+	args, err := templateArgs(ctx, true, instDir, name, instConfig, udpDNSLocalPort, tcpDNSLocalPort, vsockPort, virtioPort, noCloudInit, rosettaEnabled, rosettaBinFmt, drv.Info(ctx).Features.GatewayDNS)
 	if err != nil {
 		return "", err
 	}
@@ -657,7 +659,7 @@ func appendProvisionEntries(layout []iso9660util.Entry, provisions []limatype.Pr
 }
 
 func GenerateWindowsISO(ctx context.Context, instDir, name string, instConfig *limatype.LimaYAML, udpDNSLocalPort, tcpDNSLocalPort, vsockPort int, virtioPort string, noCloudInit, rosettaEnabled, rosettaBinFmt bool) (string, error) {
-	args, err := templateArgs(ctx, true, instDir, name, instConfig, udpDNSLocalPort, tcpDNSLocalPort, vsockPort, virtioPort, noCloudInit, rosettaEnabled, rosettaBinFmt)
+	args, err := templateArgs(ctx, true, instDir, name, instConfig, udpDNSLocalPort, tcpDNSLocalPort, vsockPort, virtioPort, noCloudInit, rosettaEnabled, rosettaBinFmt, false)
 	if err != nil {
 		return "", err
 	}

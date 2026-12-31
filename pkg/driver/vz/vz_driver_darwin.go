@@ -636,6 +636,7 @@ func (l *LimaVzDriver) Info(_ context.Context) driver.Info {
 		guiFlag = l.canRunGUI()
 	}
 	info.Features = driver.DriverFeatures{
+		GatewayDNS:            true,
 		DynamicSSHAddress:     false,
 		SkipSocketForwarding:  false,
 		CanRunGUI:             guiFlag,

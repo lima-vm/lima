@@ -157,6 +157,9 @@ type Info struct {
 // DriverFeatures declares optional capabilities and behaviors of a driver. The
 // host agent reads them (via Info) to adapt provisioning, SSH and forwarding.
 type DriverFeatures struct {
+	// GatewayDNS reports that the driver provides DNS at the network gateway,
+	// without forwarding DNS requests to the host resolver's local ports.
+	GatewayDNS bool `json:"gatewayDNS,omitempty"`
 	// CanRunGUI reports that the driver can display a GUI via RunGUI.
 	CanRunGUI bool `json:"canRunGui,omitempty"`
 	// DynamicSSHAddress reports that the SSH address is not known until after
