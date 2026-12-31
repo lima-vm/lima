@@ -5,13 +5,14 @@ package client
 
 import (
 	"encoding/json"
+
 	"github.com/lima-vm/lima/v2/pkg/driver"
 	vzinfo "github.com/lima-vm/lima/v2/pkg/driver/vz/driverinfo"
 )
 
 // CompleteInfo adapts older external-driver protocols. Defaults belong to the
 // driver; explicit capability values always take precedence over legacy defaults.
-func CompleteInfo(info driver.Info, payload []byte, instanceName string) driver.Info {
+func CompleteInfo(info driver.Info, payload []byte, _ string) driver.Info {
 	var wire struct {
 		Features struct {
 			GatewayDNS *bool `json:"gatewayDNS"`

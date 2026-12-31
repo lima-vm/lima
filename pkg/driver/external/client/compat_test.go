@@ -6,12 +6,14 @@ package client
 import (
 	"context"
 	"errors"
-	pb "github.com/lima-vm/lima/v2/pkg/driver/external"
+	"testing"
+
 	"github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"gotest.tools/v3/assert"
-	"testing"
+
+	pb "github.com/lima-vm/lima/v2/pkg/driver/external"
 )
 
 type infoPeer struct {

@@ -6,7 +6,6 @@
 package vz
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -23,7 +22,7 @@ import (
 )
 
 func TestGatewayDNS(t *testing.T) {
-	assert.Assert(t, New().Info(context.Background()).Features.GatewayDNS)
+	assert.Assert(t, New().Info(t.Context()).Features.GatewayDNS)
 }
 
 func TestWaitForStopped(t *testing.T) {
