@@ -31,7 +31,7 @@ func newTemplateCommand() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		GroupID:       advancedCommand,
-		PreRun: func(*cobra.Command, []string) {
+		PersistentPreRun: func(*cobra.Command, []string) {
 			logrus.Warn("`limactl template` is experimental")
 		},
 	}
