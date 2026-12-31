@@ -18,6 +18,7 @@ import (
 	"text/template"
 	"time"
 
+	"al.essio.dev/pkg/shellescape"
 	"github.com/docker/go-units"
 	"github.com/lima-vm/go-qcow2reader"
 	"github.com/lima-vm/go-qcow2reader/image/vhdx"
@@ -450,7 +451,7 @@ func watchHostAgentEvents(ctx context.Context, inst *limatype.Instance, haStdout
 
 			if !isLaunchingShell(ctx) {
 				if *inst.Config.Plain {
-					logrus.Infof("READY. Run `ssh -F %#q %s` to open the shell.", inst.SSHConfigFile, inst.Hostname)
+					logrus.Infof("READY. Run `ssh -F %s %s` to open the shell.", shellescape.Quote(inst.SSHConfigFile), inst.Hostname)
 				} else {
 					logrus.Infof("READY. Run `%s` to open the shell.", LimactlShellCmd(inst.Name))
 				}
