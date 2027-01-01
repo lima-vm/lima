@@ -5,7 +5,9 @@ package hostagent
 
 import (
 	"container/list"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -349,4 +351,93 @@ func freshPath(i int) string {
 
 func entryPath(elem *list.Element) string {
 	return elem.Value.(*inotifyCacheEntry).path
+}
+
+func TestFilterEventsExistingFileNotEvictedBeforeEcho(t *testing.T) {
+	inotifyCache = newInotifyEventCache()
+	t.Cleanup(func() {
+		inotifyCache = newInotifyEventCache()
+	})
+
+	dir := t.TempDir()
+	existing := filepath.Join(dir, "keep")
+	requireErr := os.WriteFile(existing, []byte("x"), 0o600)
+	assert.NilError(t, requireErr)
+
+	base := time.Unix(1_700_000_000, 0)
+	assert.Equal(t, sendInotify(existing, base), false)
+	for i := 1; i < CacheSize; i++ {
+		assert.Equal(t, sendInotify(burstPath(i), base), false)
+	}
+	oldest := inotifyCache.pending.Front().Value.(*inotifyCacheEntry)
+	oldest.addedAt = time.Now().Add(-inotifyPendingStaleTTL - time.Second)
+
+	assert.Equal(t, sendInotify("/bulk/extra", base), false)
+	_, kept := inotifyCache.index[existing]
+	assert.Assert(t, kept, "existing pending file must not be evicted on TTL")
+}
+
+func TestFilterEventsSlowGuestEchoBurst(t *testing.T) {
+	t.Cleanup(func() {
+		inotifyCache = newInotifyEventCache()
+	})
+
+	for _, tc := range []struct {
+		n, rate int
+	}{
+		{30000, 5000},
+		{30000, 300},
+		{40000, 800},
+	} {
+		t.Run(fmt.Sprintf("n=%d rate=%d", tc.n, tc.rate), func(t *testing.T) {
+			assertSlowGuestGoesQuiet(t, tc.n, tc.rate, time.Second, 20*time.Minute)
+		})
+	}
+}
+
+func assertSlowGuestGoesQuiet(t *testing.T, n, rate int, latency, limit time.Duration) {
+	t.Helper()
+	inotifyCache = newInotifyEventCache()
+	inotifyCache.pathExists = func(string) bool { return true }
+	base := time.Unix(1_700_000_000, 0)
+	var sim time.Duration
+	admitted := make(map[string]time.Duration)
+	send := func(p string) bool {
+		if front := inotifyCache.pending.Front(); front != nil {
+			e := front.Value.(*inotifyCacheEntry)
+			e.addedAt = time.Now().Add(-(sim - admitted[e.path]))
+		}
+		dropped := sendInotify(p, base)
+		if !dropped {
+			admitted[p] = sim
+		}
+		return dropped
+	}
+	type echo struct {
+		path string
+		at   time.Duration
+	}
+	var guest []string
+	var echoes []echo
+	for i := range n {
+		if p := burstPath(i); !send(p) {
+			guest = append(guest, p)
+		}
+	}
+	step := time.Second / time.Duration(rate)
+	for sim < limit && (len(guest) > 0 || len(echoes) > 0) {
+		sim += step
+		if len(guest) > 0 {
+			echoes = append(echoes, echo{guest[0], sim + latency})
+			guest = guest[1:]
+		}
+		for len(echoes) > 0 && echoes[0].at <= sim {
+			p := echoes[0].path
+			echoes = echoes[1:]
+			if !send(p) {
+				guest = append(guest, p)
+			}
+		}
+	}
+	assert.Equal(t, len(guest)+len(echoes), 0, "echo loop: still going after %v", sim)
 }
