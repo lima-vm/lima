@@ -511,7 +511,7 @@ func diskImportAction(_ *cobra.Command, args []string) error {
 		return fmt.Errorf("disk format %#q not supported, use `qcow2` or `raw` instead", format)
 	}
 
-	if err := os.MkdirAll(diskDir, 0o755); err != nil {
+	if err := os.MkdirAll(diskDir, 0o700); err != nil {
 		return err
 	}
 	if err := fsutil.DisableCopyOnWrite(diskDir); err != nil {
