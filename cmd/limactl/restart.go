@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,15 +25,16 @@ import (
 
 func newRestartCommand() *cobra.Command {
 	restartCmd := &cobra.Command{
-		Use:               "restart INSTANCE",
-		Short:             "Restart a running instance",
-		Args:              WrapArgsError(cobra.MaximumNArgs(1)),
+		Use:               "restart INSTANCE [INSTANCE, ...]",
+		Short:             "Restart running instances",
+		Args:              WrapArgsError(cobra.ArbitraryArgs),
 		RunE:              restartAction,
 		ValidArgsFunction: restartBashComplete,
 		GroupID:           basicCommand,
 	}
 
 	restartCmd.Flags().BoolP("force", "f", false, "Force stop and restart the instance")
+	restartCmd.Flags().Bool("all", false, "Restart all running instances")
 	restartCmd.Flags().Bool("progress", false, "Show provision script progress by tailing cloud-init logs")
 	editflags.RegisterEdit(restartCmd, "")
 	return restartCmd
@@ -40,14 +42,19 @@ func newRestartCommand() *cobra.Command {
 
 func restartAction(cmd *cobra.Command, args []string) error {
 	ctx := cmd.Context()
-	instName := DefaultInstanceName
-	if len(args) > 0 {
-		instName = args[0]
-	}
 
-	inst, err := store.Inspect(ctx, instName)
+	all, err := cmd.Flags().GetBool("all")
 	if err != nil {
 		return err
+	}
+
+	instNames, err := resolveInstanceNames(ctx, all, args, true)
+	if err != nil {
+		return err
+	}
+
+	if len(instNames) == 0 && !all {
+		instNames = []string{DefaultInstanceName}
 	}
 
 	flags := cmd.Flags()
@@ -59,6 +66,26 @@ func restartAction(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+
+	var errs []error
+	for _, instName := range instNames {
+		if err := restartInstance(cmd, instName, force, progress); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+func restartInstance(cmd *cobra.Command, instName string, force, progress bool) error {
+	ctx := cmd.Context()
+
+	inst, err := store.Inspect(ctx, instName)
+	if err != nil {
+		return err
+	}
+
+	flags := cmd.Flags()
 
 	filePath := filepath.Join(inst.Dir, filenames.LimaYAML)
 	yContent, err := os.ReadFile(filePath)

@@ -38,8 +38,10 @@ func TestDeleteActionBatchErrorAccumulation(t *testing.T) {
 
 func newTestDeleteCommand(t *testing.T) *cobra.Command {
 	t.Helper()
+
 	cmd := &cobra.Command{}
 	cmd.Flags().BoolP("force", "f", false, "")
+	cmd.Flags().Bool("all", false, "")
 	cmd.SetContext(t.Context())
 	return cmd
 }
@@ -99,4 +101,21 @@ func TestDeleteActionSuccessAndSingleFailure(t *testing.T) {
 	assert.ErrorContains(t, err, "prot")
 	_, statErr := os.Stat(protDir)
 	assert.NilError(t, statErr, "protected instance directory should still exist")
+}
+
+func TestDeleteActionAllRequiresForce(t *testing.T) {
+	limaHome := t.TempDir()
+	t.Setenv("LIMA_HOME", limaHome)
+
+	const validYAML = "images: [{location: /}]\ncpus: 2\n"
+	instDir := writeTestInstance(t, limaHome, "test-instance", validYAML, false)
+
+	cmd := newTestDeleteCommand(t)
+	assert.NilError(t, cmd.Flags().Set("all", "true"))
+
+	err := deleteAction(cmd, nil)
+	assert.ErrorContains(t, err, "--force is required when using --all")
+
+	_, statErr := os.Stat(instDir)
+	assert.NilError(t, statErr, "instance must not be deleted")
 }
