@@ -21,6 +21,10 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/limayaml"
 )
 
+func TestGatewayDNS(t *testing.T) {
+	assert.Assert(t, New().Info(t.Context()).Features.GatewayDNS)
+}
+
 func TestWaitForStopped(t *testing.T) {
 	t.Run("returns nil after the VM has stopped", func(t *testing.T) {
 		l := &LimaVzDriver{machine: &virtualMachineWrapper{}}

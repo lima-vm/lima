@@ -107,7 +107,7 @@ func Create(ctx context.Context, instName string, instConfig []byte, saveBrokenY
 		}
 		return nil, fmt.Errorf("the YAML is invalid, saved the buffer as %#q: %w", rejectedYAML, err)
 	}
-	if err := cidata.GenerateCloudConfig(ctx, instDir, instName, inst.Config); err != nil {
+	if err := cidata.GenerateCloudConfig(ctx, instDir, instName, inst.Config, limaDriver.Info(ctx).Features.GatewayDNS); err != nil {
 		return nil, err
 	}
 

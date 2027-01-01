@@ -71,11 +71,15 @@ func factoryResetAction(cmd *cobra.Command, args []string) error {
 			}
 		}
 	}
-	if _, err := driverutil.CreateConfiguredDriver(ctx, inst, 0); err != nil {
+	gatewayDNS := false
+	limaDriver, err := driverutil.CreateConfiguredDriver(ctx, inst, 0)
+	// Regenerate the cloud-config.yaml, to reflect any changes to the global _config.
+	if err != nil {
 		logrus.WithError(err).Error("failed to configure driver for regenerating cloud-config")
+	} else {
+		gatewayDNS = limaDriver.Info(ctx).Features.GatewayDNS
 	}
-	// Regenerate the cloud-config.yaml, to reflect any changes to the global _config
-	if err := cidata.GenerateCloudConfig(ctx, inst.Dir, instName, inst.Config); err != nil {
+	if err := cidata.GenerateCloudConfig(ctx, inst.Dir, instName, inst.Config, gatewayDNS); err != nil {
 		logrus.Error(err)
 	}
 	defer func() {
