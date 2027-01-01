@@ -200,7 +200,7 @@ func New(ctx context.Context, instName string, stdout io.Writer, signalCh chan o
 			return nil, err
 		}
 	default:
-		if err := cidata.GenerateCloudConfig(ctx, inst.Dir, instName, inst.Config, info.Features); err != nil {
+		if err := cidata.GenerateCloudConfig(ctx, inst.Dir, instName, inst.Config, info.Features.GatewayDNS); err != nil {
 			return nil, err
 		}
 		iid, err = cidata.GenerateISO9660(ctx, limaDriver, inst.Dir, instName, inst.Config, udpDNSLocalPort, tcpDNSLocalPort, o.guestAgentBinary, o.nerdctlArchive, vSockPort, virtioPort, noCloudInit, rosettaEnabled, rosettaBinFmt)

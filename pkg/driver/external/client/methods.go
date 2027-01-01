@@ -280,27 +280,25 @@ func (d *DriverClient) GuestAgentConn(ctx context.Context) (net.Conn, string, er
 }
 
 func (d *DriverClient) Info(ctx context.Context) driver.Info {
-	info, err := d.InfoForInstance(ctx, "")
-	if err != nil {
-		d.logger.WithError(err).Error("Failed to get driver info")
-	}
-	return info
-}
+	d.logger.Debug("Getting driver info")
 
-// InfoForInstance reads capabilities without configuring the service. Instance
-// identity is supplied by the caller even when the service has just been started.
-func (d *DriverClient) InfoForInstance(ctx context.Context, instanceName string) (driver.Info, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+
 	resp, err := d.DriverSvc.Info(ctx, &emptypb.Empty{})
 	if err != nil {
-		return driver.Info{}, err
+		d.logger.WithError(err).Error("Failed to get driver info")
+		return driver.Info{}
 	}
+
 	var info driver.Info
 	if err := json.Unmarshal(resp.InfoJson, &info); err != nil {
-		return driver.Info{}, err
+		d.logger.WithError(err).Error("Failed to unmarshal driver info")
+		return driver.Info{}
 	}
-	return CompleteInfo(info, resp.InfoJson, instanceName), nil
+
+	d.logger.Debugf("Driver info retrieved: %+v", info)
+	return info
 }
 
 func (d *DriverClient) Configure(ctx context.Context, inst *limatype.Instance) (*driver.ConfiguredDriver, error) {

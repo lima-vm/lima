@@ -13,7 +13,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/lima-vm/lima/v2/pkg/cidata"
-	"github.com/lima-vm/lima/v2/pkg/driver"
 	"github.com/lima-vm/lima/v2/pkg/driver/external/server"
 	"github.com/lima-vm/lima/v2/pkg/driverutil"
 	"github.com/lima-vm/lima/v2/pkg/instance"
@@ -72,15 +71,15 @@ func factoryResetAction(cmd *cobra.Command, args []string) error {
 			}
 		}
 	}
-	features := driver.DriverFeatures{}
+	gatewayDNS := false
 	limaDriver, err := driverutil.CreateConfiguredDriver(ctx, inst, 0)
 	// Regenerate the cloud-config.yaml, to reflect any changes to the global _config.
 	if err != nil {
 		logrus.WithError(err).Error("failed to configure driver for regenerating cloud-config")
 	} else {
-		features = limaDriver.Info(ctx).Features
+		gatewayDNS = limaDriver.Info(ctx).Features.GatewayDNS
 	}
-	if err := cidata.GenerateCloudConfig(ctx, inst.Dir, instName, inst.Config, features); err != nil {
+	if err := cidata.GenerateCloudConfig(ctx, inst.Dir, instName, inst.Config, gatewayDNS); err != nil {
 		logrus.Error(err)
 	}
 	defer func() {

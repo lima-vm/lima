@@ -404,7 +404,7 @@ func templateArgs(ctx context.Context, bootScripts bool, instDir, name string, i
 	return &args, nil
 }
 
-func GenerateCloudConfig(ctx context.Context, instDir, name string, instConfig *limatype.LimaYAML, features ...driver.DriverFeatures) error {
+func GenerateCloudConfig(ctx context.Context, instDir, name string, instConfig *limatype.LimaYAML, gatewayDNS bool) error {
 	// If VM type is Windows, delete existing cloud config file because cloud-config is not supported.
 	if instConfig.OS != nil && *instConfig.OS == limatype.WINDOWS {
 		if err := os.Remove(filepath.Join(instDir, filenames.CloudConfig)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -413,8 +413,6 @@ func GenerateCloudConfig(ctx context.Context, instDir, name string, instConfig *
 		return nil
 	}
 
-	// Keep callers that only need the DNS-free preview source compatible.
-	gatewayDNS := len(features) > 0 && features[0].GatewayDNS
 	args, err := templateArgs(ctx, false, instDir, name, instConfig, 0, 0, 0, "", false, false, false, gatewayDNS)
 	if err != nil {
 		return err

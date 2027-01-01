@@ -34,10 +34,12 @@ func TestTemplateArgsDNS(t *testing.T) {
 		{name: "gateway-default", gatewayDNS: true},
 		{name: "gateway-resolver-enabled", gatewayDNS: true, resolver: new(true)},
 		{name: "gateway-resolver-disabled", gatewayDNS: true, resolver: new(false)},
+		{name: "gateway-explicit-dns-resolver-enabled", gatewayDNS: true, resolver: new(true), dns: []net.IP{net.ParseIP("1.1.1.1")}},
 		{name: "gateway-explicit-dns", gatewayDNS: true, resolver: new(false), dns: []net.IP{net.ParseIP("1.1.1.1")}},
 		{name: "forwarded-default"},
 		{name: "forwarded-resolver-enabled", resolver: new(true)},
 		{name: "forwarded-resolver-disabled", resolver: new(false)},
+		{name: "forwarded-explicit-dns-resolver-enabled", resolver: new(true), dns: []net.IP{net.ParseIP("1.1.1.1")}},
 		{name: "forwarded-explicit-dns", resolver: new(false), dns: []net.IP{net.ParseIP("1.1.1.1")}},
 		{name: "gateway-usernet", gatewayDNS: true, usernet: true},
 		{name: "forwarded-usernet", usernet: true},
@@ -54,6 +56,10 @@ func TestTemplateArgsDNS(t *testing.T) {
 				cfg.Networks = []limatype.Network{{Lima: networks.ModeUserV2, Interface: "lima0", Metric: new(uint32(100))}}
 			}
 			args, err := templateArgs(t.Context(), true, dir, "dns-test", cfg, 1053, 2053, 0, "", false, false, false, tc.gatewayDNS)
+			if len(tc.dns) > 0 && tc.resolver != nil && *tc.resolver {
+				assert.ErrorContains(t, err, "field `dns` must be empty")
+				return
+			}
 			assert.NilError(t, err)
 			if tc.gatewayDNS || tc.usernet {
 				assert.Equal(t, args.SlirpDNS, args.SlirpGateway)
@@ -97,9 +103,9 @@ func TestGenerateISO9660GatewayDNS(t *testing.T) {
 		cfg.MountType = new(limatype.NINEP)
 		// Info travels as JSON for external drivers; missing fields retain the
 		// existing behavior of drivers that do not advertise gateway DNS.
-		payload := `{ "features": {} }`
+		payload := `{ "name": "vz", "features": {} }`
 		if gatewayDNS {
-			payload = `{ "features": { "gatewayDNS": true } }`
+			payload = `{ "name": "vz", "features": { "gatewayDNS": true } }`
 		}
 		var info driver.Info
 		assert.NilError(t, json.Unmarshal([]byte(payload), &info))
@@ -117,18 +123,28 @@ func TestGenerateISO9660GatewayDNS(t *testing.T) {
 	}
 }
 
-func TestCloudConfigPreviewCompatibility(t *testing.T) {
+func TestCloudConfigPreviewOmitsDNS(t *testing.T) {
 	t.Setenv("LIMA_HOME", t.TempDir())
-	dir := t.TempDir()
-	cfg, err := limayaml.Load(t.Context(), []byte("vmType: vz\nimages:\n- location: https://example.com/image\nmounts: []\nssh:\n  loadDotSSHPubKeys: false\n"), filepath.Join(dir, filenames.LimaYAML))
-	assert.NilError(t, err)
-	cfg.MountType = new(limatype.VIRTIOFS)
-	cfg.HostResolver.Enabled = new(false)
-	assert.NilError(t, GenerateCloudConfig(t.Context(), dir, "preview", cfg))
-	legacy, err := os.ReadFile(filepath.Join(dir, filenames.CloudConfig))
-	assert.NilError(t, err)
-	assert.NilError(t, GenerateCloudConfig(t.Context(), dir, "preview", cfg, driver.DriverFeatures{GatewayDNS: true}))
-	configured, err := os.ReadFile(filepath.Join(dir, filenames.CloudConfig))
-	assert.NilError(t, err)
-	assert.DeepEqual(t, legacy, configured)
+	for _, vmType := range []string{"vz", "qemu"} {
+		for mode, resolver := range map[string]*bool{"default": nil, "enabled": new(true), "disabled": new(false)} {
+			t.Run(vmType+"-resolver-"+mode, func(t *testing.T) {
+				dir := t.TempDir()
+				cfg, err := limayaml.Load(t.Context(), []byte("vmType: "+vmType+"\nimages:\n- location: https://example.com/image\nmounts: []\nssh:\n  loadDotSSHPubKeys: false\n"), filepath.Join(dir, filenames.LimaYAML))
+				assert.NilError(t, err)
+				cfg.MountType = new(limatype.NINEP)
+				if vmType == "vz" {
+					cfg.MountType = new(limatype.VIRTIOFS)
+				}
+				cfg.HostResolver.Enabled = resolver
+				assert.NilError(t, GenerateCloudConfig(t.Context(), dir, "preview", cfg, false))
+				withoutGatewayDNS, err := os.ReadFile(filepath.Join(dir, filenames.CloudConfig))
+				assert.NilError(t, err)
+				assert.NilError(t, GenerateCloudConfig(t.Context(), dir, "preview", cfg, true))
+				configured, err := os.ReadFile(filepath.Join(dir, filenames.CloudConfig))
+				assert.NilError(t, err)
+				assert.DeepEqual(t, withoutGatewayDNS, configured)
+				assert.Assert(t, !strings.Contains(string(configured), "resolv_conf:"))
+			})
+		}
+	}
 }
