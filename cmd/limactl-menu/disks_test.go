@@ -173,7 +173,8 @@ func TestDisksViewDeleteAsksFirst(t *testing.T) {
 	s, ran := newDisksTestState(t, diskData)
 	assert.Assert(t, pressRune(s, 'd') == nil)
 	assert.Equal(t, len(*ran), 0, "nothing is deleted before confirming")
-	sendKey(s, tcell.KeyEnter) // Yes
+	sendKey(s, tcell.KeyLeft) // Select Yes (confirmation defaults to No).
+	sendKey(s, tcell.KeyEnter)
 	assert.DeepEqual(t, *ran, [][]string{{"data", "delete", "data"}})
 }
 
@@ -186,7 +187,8 @@ func TestDisksViewUnlock(t *testing.T) {
 	s.backToList()
 	s.list.SetCurrentItem(1)
 	pressRune(s, 'u')
-	sendKey(s, tcell.KeyEnter) // Yes
+	sendKey(s, tcell.KeyLeft) // Select Yes (confirmation defaults to No).
+	sendKey(s, tcell.KeyEnter)
 	assert.DeepEqual(t, *ran, [][]string{{"used", "unlock", "used"}})
 }
 

@@ -538,6 +538,7 @@ func (s *State) confirm(text string, onYes func()) {
 	m := tview.NewModal().
 		SetText(text).
 		AddButtons([]string{"Yes", "No"}).
+		SetFocus(1).
 		SetDoneFunc(func(i int, _ string) {
 			s.backToList()
 			if i == 0 {
@@ -563,7 +564,7 @@ func styleModal(m *tview.Modal) {
 
 // execCmd runs `limactl ACTION NAME`, and then selects the row with the given name.
 func (s *State) execCmd(action, name string) {
-	s.runSuspended(name, func() error {
+	_ = s.runSuspended(name, func() error {
 		return s.runLimactl(nil, action, name)
 	})
 }
@@ -573,18 +574,19 @@ func (s *State) execCmd(action, name string) {
 // instance is shown and selected.
 func (s *State) runCreate(name string, fn func() error) {
 	s.switchView(0)
-	s.runSuspended(name, fn)
+	_ = s.runSuspended(name, fn)
 }
 
 // runSuspended suspends the menu while running fn, and then refreshes the current view
-// and selects the row with the given key.
-func (s *State) runSuspended(key string, fn func() error) {
+// and selects the row with the given key. It returns an error only when fn returns an error.
+func (s *State) runSuspended(key string, fn func() error) error {
+	var err error
+
 	suspend := s.app.Suspend(func() {
-		if err := fn(); err != nil {
+		if err = fn(); err != nil {
 			fmt.Fprintf(os.Stderr, "%v\nPress Enter to go back to the menu.\n", err)
-			if _, err = bufio.NewReader(os.Stdin).ReadString('\n'); err != nil {
-				fmt.Fprintf(os.Stderr, "couldn't read enter input: %v\n", err)
-				return
+			if _, readErr := bufio.NewReader(os.Stdin).ReadString('\n'); readErr != nil {
+				fmt.Fprintf(os.Stderr, "couldn't read enter input: %v\n", readErr)
 			}
 		}
 
@@ -593,8 +595,14 @@ func (s *State) runSuspended(key string, fn func() error) {
 
 	if !suspend {
 		s.showTextView(" ERROR ", "Unable to suspend the menu")
-		return
+		return nil
 	}
+
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
 
 // runCaptured runs `limactl SUB ARGS...` (e.g., `limactl disk ARGS...`) in the
