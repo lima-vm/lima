@@ -48,6 +48,11 @@ The `--user` flag specifies which macOS user the instance runs as (default:
 `$USER`). The plist is installed to
 `/Library/LaunchDaemons/io.lima-vm.daemon.<instance>.plist`.
 
+A VZ instance started with `--condition=boot` can lose power abruptly when the Mac shuts down or restarts.
+macOS can tear down its Virtualization service before Lima delivers the stop request to the guest,
+even if the LaunchDaemon still has time left under `ExitTimeOut`. For a planned shutdown or restart,
+run `limactl stop k3s` and wait for it to finish successfully before shutting down or restarting the Mac.
+
 ## Keep-alive behavior
 
 By default (`--keep-alive=true`), launchd will automatically restart the Lima
