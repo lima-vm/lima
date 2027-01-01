@@ -1035,12 +1035,24 @@ func (a *HostAgent) processGuestAgentEvents(ctx context.Context, client *guestag
 		close(a.guestAgentAliveCh)
 	})
 
-	logrus.Debugf("guest agent info: %+v", info)
+	logrus.Debugf("guest agent info: %d local ports", len(info.LocalPorts))
 
+	limiter := newGuestEventLimiter()
 	onEvent := func(ev *guestagentapi.Event) error {
-		logrus.Debugf("guest agent event: %+v", ev)
+		if err := limiter.wait(ctx); err != nil {
+			return err
+		}
+		droppedErrors, err := sanitizeGuestEvent(ev)
+		if err != nil {
+			return err
+		}
+		logrus.Debugf("guest agent event: %d added, %d removed, %d errors",
+			len(ev.AddedLocalPorts), len(ev.RemovedLocalPorts), len(ev.Errors))
 		for _, f := range ev.Errors {
 			logrus.Warnf("received error from the guest: %#q", f)
+		}
+		if droppedErrors > 0 {
+			logrus.Warnf("dropped %d additional errors from the guest", droppedErrors)
 		}
 		// IPPort.Ip is under the guest's control and ends up in PortForwardEvent.GuestAddr,
 		// which limactl start/watch print to the terminal, so reject anything that is not an IP.

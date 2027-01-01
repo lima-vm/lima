@@ -5,7 +5,6 @@ package client
 
 import (
 	"context"
-	"math"
 	"net"
 	"time"
 
@@ -15,6 +14,20 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/lima-vm/lima/v2/pkg/guestagent/api"
+)
+
+const (
+	// maxMsgSize bounds guest<->host gRPC messages other than the port-list
+	// RPCs below. It matches the external-driver client
+	// (pkg/driver/external/client), which already caps both directions at
+	// 16 MiB for a less-trusted peer. Tunnel payloads are io.Copy-sized
+	// chunks, so this leaves orders of magnitude of headroom.
+	maxMsgSize = 16 << 20
+	// maxPortListMsgSize bounds GetInfo/GetEvents responses. A guest with
+	// every TCP+UDP port listening on one IP produces an ~8 MiB Info and an
+	// ~16 MiB add+remove Event; multi-IP guests can exceed 16 MiB, hence
+	// the larger, still finite, cap for these two RPCs only.
+	maxPortListMsgSize = 64 << 20
 )
 
 type GuestAgentClient struct {
@@ -30,8 +43,8 @@ func NewGuestAgentClient(dialFn func(ctx context.Context) (net.Conn, error)) (*G
 		grpc.WithReadBufferSize(8 << 20),
 		grpc.WithWriteBufferSize(8 << 20),
 		grpc.WithDefaultCallOptions(
-			grpc.MaxCallRecvMsgSize(math.MaxInt32),
-			grpc.MaxCallSendMsgSize(math.MaxInt32),
+			grpc.MaxCallRecvMsgSize(maxMsgSize),
+			grpc.MaxCallSendMsgSize(maxMsgSize),
 		),
 		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
 			return dialFn(ctx)
@@ -60,11 +73,11 @@ func (c *GuestAgentClient) Close() error {
 }
 
 func (c *GuestAgentClient) Info(ctx context.Context) (*api.Info, error) {
-	return c.cli.GetInfo(ctx, &emptypb.Empty{})
+	return c.cli.GetInfo(ctx, &emptypb.Empty{}, grpc.MaxCallRecvMsgSize(maxPortListMsgSize))
 }
 
 func (c *GuestAgentClient) Events(ctx context.Context, eventCb func(response *api.Event) error) error {
-	events, err := c.cli.GetEvents(ctx, &emptypb.Empty{})
+	events, err := c.cli.GetEvents(ctx, &emptypb.Empty{}, grpc.MaxCallRecvMsgSize(maxPortListMsgSize))
 	if err != nil {
 		return err
 	}
