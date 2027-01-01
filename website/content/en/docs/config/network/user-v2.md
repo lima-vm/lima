@@ -83,3 +83,41 @@ then navigate to `http://lima-default.internal`.
 > **Note**
 >
 > `limactl tunnel` is experimental.
+
+## External daemon
+
+A user-v2 network can be served by a program other than `limactl usernet`, for
+example one that sends all guest traffic through a VPN. Install it as a
+[usernet daemon plugin]({{< ref "/docs/config/plugin/usernet" >}}) named
+`lima-usernet-<name>` in `<PREFIX>/libexec/lima`, and set `daemon` to `<name>`:
+
+```yaml
+networks:
+  vpn:
+    mode: user-v2
+    gateway: 192.168.130.1
+    netmask: 255.255.255.0
+    # runs /usr/local/libexec/lima/lima-usernet-vpn
+    daemon: vpn
+```
+
+A network's daemon keeps running while instances use it. If `daemon` is
+changed in the meantime, instances on the network fail to start until the
+running daemon has been stopped, by stopping the instances that use it.
+
+Because such a daemon decides all of the guest's network access, an instance
+using it is rejected if it would give the guest another way out:
+
+- the network must be the instance's only entry in `networks`;
+- `portForwards` must not use `reverse: true`;
+- no mount may contain, or be inside, `LIMA_HOME`, where the guest could read the
+  daemon's state or rewrite `networks.yaml`. The default `~` mount is therefore
+  refused; mount specific directories instead:
+
+```yaml
+networks:
+  - lima: vpn
+mounts:
+  - location: "~/src"
+    writable: true
+```
