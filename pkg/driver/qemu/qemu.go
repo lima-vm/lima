@@ -499,6 +499,11 @@ func defaultCPUType(qemuVersion *semver.Version) limatype.CPUType {
 		if limatype.IsNativeArch(arch) && Accel(arch) != "tcg" {
 			if hasHostCPU(qemuVersion) {
 				cpuType[arch] = "host"
+				if arch == limatype.X8664 && runtime.GOOS == "windows" {
+					// QEMU's WHPX code doesn't tell the guest that the AMX state must be aligned.
+					// So on a host with AMX, a Linux guest computes the wrong state size and panics at boot.
+					cpuType[arch] += ",-amx-tile,-amx-int8,-amx-bf16,-amx-fp16,-amx-complex"
+				}
 			}
 		}
 		if arch == limatype.X8664 && runtime.GOOS == "darwin" {
