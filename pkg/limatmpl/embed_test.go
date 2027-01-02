@@ -413,6 +413,18 @@ provision:
 		"not yet implemented",
 	},
 	{
+		"ERROR provision file digest is not yet implemented",
+		"provision: [{file: {url: base0.sh, digest: deafbad}}]",
+		"#! my script",
+		"base0.sh` in `tmpl.yaml` has specified a digest",
+	},
+	{
+		"ERROR probe file digest is not yet implemented",
+		"probes: [{file: {url: base0.sh, digest: deafbad}}]",
+		"#! my script",
+		"base0.sh` in `tmpl.yaml` has specified a digest",
+	},
+	{
 		"Image URLs will be converted into a template",
 		"",
 		"base: https://example.com/lima-linux-riscv64.img",
