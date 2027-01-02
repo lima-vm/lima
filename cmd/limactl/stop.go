@@ -24,14 +24,24 @@ func newStopCommand() *cobra.Command {
 	}
 
 	stopCmd.Flags().BoolP("force", "f", false, "Force stop the instance")
+	stopCmd.Flags().Bool("all", false, "Stop all running instances")
 	return stopCmd
 }
 
 func stopAction(cmd *cobra.Command, args []string) error {
 	ctx := cmd.Context()
 
-	instNames := args
-	if len(instNames) == 0 {
+	all, err := cmd.Flags().GetBool("all")
+	if err != nil {
+		return err
+	}
+
+	instNames, err := resolveInstanceNames(ctx, all, args, true)
+	if err != nil {
+		return err
+	}
+
+	if len(instNames) == 0 && !all {
 		instNames = []string{DefaultInstanceName}
 	}
 
