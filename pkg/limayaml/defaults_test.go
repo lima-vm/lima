@@ -4,9 +4,11 @@
 package limayaml
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"os"
+	"os/user"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -1235,4 +1237,97 @@ func TestFillDefaultCACertificatesAreUniquelyAppendedInOrder(t *testing.T) {
 	// d, y, o order, as cloud-init names the certificate files by their position in the list
 	assert.DeepEqual(t, []string{"b", "c", "a", "e"}, y.CACertificates.Files)
 	assert.DeepEqual(t, []string{"d", "y", "o"}, y.CACertificates.Certs)
+}
+
+func TestFillDefaultUserWarn(t *testing.T) {
+	orig := limaUser
+	t.Cleanup(func() {
+		limaUser = orig
+	})
+
+	var warnCalls []bool
+	limaUser = func(_ context.Context, _ string, warn bool, _ *limatype.OS) *user.User {
+		warnCalls = append(warnCalls, warn)
+		return &user.User{
+			Username: "lima",
+			Name:     "Host User",
+			HomeDir:  "/home/{{.User}}.guest",
+			Uid:      "1000",
+		}
+	}
+
+	for _, tc := range []struct {
+		name         string
+		y            limatype.LimaYAML
+		o            limatype.LimaYAML
+		warn         bool
+		wantCalls    []bool
+		wantUsername string
+		wantComment  string
+	}{
+		{
+			name:         "user.name unset with warn",
+			warn:         true,
+			wantCalls:    []bool{true, false, false, false},
+			wantUsername: "lima",
+			wantComment:  "Host User",
+		},
+		{
+			name: "user.name set and user.comment unset with warn",
+			y: limatype.LimaYAML{
+				User: limatype.User{
+					Name:  new("custom"),
+					Home:  new("/home/custom"),
+					Shell: new("/bin/bash"),
+					UID:   new(uint32(1000)),
+				},
+			},
+			warn:         true,
+			wantCalls:    []bool{false},
+			wantUsername: "custom",
+			wantComment:  "Host User",
+		},
+		{
+			name: "user.name set and comment home uid unset with warn",
+			y: limatype.LimaYAML{
+				User: limatype.User{
+					Name: new("custom"),
+				},
+			},
+			warn:         true,
+			wantCalls:    []bool{false, false, false},
+			wantUsername: "custom",
+			wantComment:  "Host User",
+		},
+		{
+			name: "user.name set in override with warn",
+			o: limatype.LimaYAML{
+				User: limatype.User{
+					Name: new("override"),
+				},
+			},
+			warn:         true,
+			wantCalls:    []bool{false, false, false},
+			wantUsername: "override",
+			wantComment:  "Host User",
+		},
+		{
+			name:         "user.name unset without warn",
+			warn:         false,
+			wantCalls:    []bool{false, false, false, false},
+			wantUsername: "lima",
+			wantComment:  "Host User",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			warnCalls = nil
+			y := tc.y
+			y.OS = new(limatype.LINUX)
+			y.Arch = new(limatype.X8664)
+			FillDefault(t.Context(), &y, &limatype.LimaYAML{}, &tc.o, "test.yaml", tc.warn)
+			assert.DeepEqual(t, warnCalls, tc.wantCalls)
+			assert.Equal(t, *y.User.Name, tc.wantUsername)
+			assert.Equal(t, *y.User.Comment, tc.wantComment)
+		})
+	}
 }
