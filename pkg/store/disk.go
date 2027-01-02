@@ -6,9 +6,11 @@ package store
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/lima-vm/go-qcow2reader"
 
@@ -50,7 +52,7 @@ func InspectDisk(diskName string, fsType *string) (*Disk, error) {
 		return nil, err
 	}
 
-	instDir, err := os.Readlink(filepath.Join(diskDir, filenames.InUseBy))
+	instDir, err := readLock(filepath.Join(diskDir, filenames.InUseBy))
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
@@ -88,14 +90,83 @@ func inspectDisk(fName string) (size int64, format string, _ error) {
 	return sz, string(img.Type()), nil
 }
 
+// readLock returns the directory of the instance that holds the lock inUseBy.
+func readLock(inUseBy string) (string, error) {
+	st, err := os.Lstat(inUseBy)
+	if err != nil {
+		return "", err
+	}
+	if st.Mode().IsRegular() {
+		// On Windows, a file opened with os.Open or os.ReadFile can't be deleted, so Unlock could fail in another process.
+		// A file opened with os.OpenInRoot can be deleted.
+		f, err := os.OpenInRoot(filepath.Dir(inUseBy), filepath.Base(inUseBy))
+		if err != nil {
+			return "", err
+		}
+		defer f.Close()
+		b, err := io.ReadAll(f)
+		return string(b), err
+	}
+	return os.Readlink(inUseBy)
+}
+
+// Lock locks the disk for the instance. It fails if the disk is already locked.
 func (d *Disk) Lock(instanceDir string) error {
 	inUseBy := filepath.Join(d.Dir, filenames.InUseBy)
-	return os.Symlink(instanceDir, inUseBy)
+	err := os.Symlink(instanceDir, inUseBy)
+	if err == nil || runtime.GOOS != "windows" || errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	// Without Developer Mode, Windows lets only programs that run as administrator create symlinks.
+	// Lock still tries the symlink first, because older Lima versions can't read the lock from a regular file.
+	if fileErr := createLockFile(instanceDir, inUseBy); fileErr != nil {
+		return errors.Join(err, fileErr)
+	}
+	return nil
+}
+
+// createLockFile creates inUseBy as a regular file that contains instanceDir. It fails if inUseBy already exists.
+func createLockFile(instanceDir, inUseBy string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(inUseBy), filenames.InUseBy+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.WriteString(instanceDir)
+	if err := errors.Join(err, tmp.Sync(), tmp.Close()); err != nil {
+		return err
+	}
+	// Writing inUseBy directly could leave an empty lock behind after a crash.
+	return os.Link(tmp.Name(), inUseBy)
 }
 
 func (d *Disk) Unlock() error {
 	inUseBy := filepath.Join(d.Dir, filenames.InUseBy)
 	return os.Remove(inUseBy)
+}
+
+// UnlockForInstance unlocks the disk if the instance holds its lock, or if the holder's directory no longer exists.
+// It keeps a lock held by another instance and returns nil.
+func (d *Disk) UnlockForInstance(instanceDir string) error {
+	if d.Instance == "" {
+		return nil
+	}
+	holder, err := os.Stat(d.InstanceDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return d.Unlock()
+	}
+	if err != nil {
+		return err
+	}
+	inst, err := os.Stat(instanceDir)
+	if err != nil {
+		return err
+	}
+	// On a case-insensitive filesystem, two different paths can name the same directory.
+	if !os.SameFile(holder, inst) {
+		return nil
+	}
+	return d.Unlock()
 }
 
 func (d *Disk) LockForInstance(instanceDir string) error {
