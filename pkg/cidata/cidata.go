@@ -49,6 +49,26 @@ var netLookupIP = func(host string) []net.IP {
 	return ips
 }
 
+// redactLogin replaces the login in a proxy setting, so that a password doesn't
+// end up in the logs. It doesn't use url.URL.Redacted, because an invalid setting
+// doesn't parse into a url.URL, and because Redacted keeps the password in a
+// setting without a scheme.
+func redactLogin(proxy string) string {
+	prefix, rest := "", proxy
+	if scheme, after, ok := strings.Cut(proxy, "://"); ok && !strings.Contains(scheme, ":") {
+		prefix, rest = scheme+"://", after
+	}
+	if at := strings.LastIndex(rest, "@"); at >= 0 {
+		return prefix + "xxxxx" + rest[at:]
+	}
+	// Without a host, as in http://user:password, the login looks like a host with
+	// an invalid port.
+	if _, err := url.Parse(proxy); err != nil && prefix != "" {
+		return prefix + "xxxxx"
+	}
+	return proxy
+}
+
 func setupEnv(instConfigEnv map[string]string, propagateProxyEnv, hostLoopback bool, slirpGateway string) (map[string]string, error) {
 	// Start with the proxy variables from the system settings.
 	env, err := osutil.ProxySettings()
@@ -68,7 +88,7 @@ func setupEnv(instConfigEnv map[string]string, propagateProxyEnv, hostLoopback b
 			if value, ok := os.LookupEnv(name); ok {
 				if _, ok := env[name]; ok && value != env[name] {
 					logrus.Infof("Overriding %#q value %#q with %#q from limactl process environment",
-						name, env[name], value)
+						name, redactLogin(env[name]), redactLogin(value))
 				}
 				env[name] = value
 			}
@@ -83,7 +103,8 @@ func setupEnv(instConfigEnv map[string]string, propagateProxyEnv, hostLoopback b
 		} else if ok && !strings.EqualFold(name, "no_proxy") {
 			u, err := url.Parse(value)
 			if err != nil {
-				logrus.Warnf("Ignoring invalid proxy %#q=%v: %s", name, value, err)
+				// Leave out err, because it quotes the URL, password included.
+				logrus.Warnf("Ignoring invalid proxy %#q=%v", name, redactLogin(value))
 				continue
 			}
 
@@ -92,7 +113,7 @@ func setupEnv(instConfigEnv map[string]string, propagateProxyEnv, hostLoopback b
 					continue
 				}
 				if !hostLoopback {
-					logrus.Warnf("%#q value %#q points at the host's loopback, which the guest cannot reach with `networkOpts.hostLoopback: false`", name, value)
+					logrus.Warnf("%#q value %#q points at the host's loopback, which the guest cannot reach with `networkOpts.hostLoopback: false`", name, redactLogin(value))
 				}
 				newHost := slirpGateway
 				if u.Port() != "" {
@@ -104,7 +125,7 @@ func setupEnv(instConfigEnv map[string]string, propagateProxyEnv, hostLoopback b
 				break
 			}
 			if value != env[name] {
-				logrus.Infof("Replacing %#q value %#q with %#q", name, env[name], value)
+				logrus.Infof("Replacing %#q value %#q with %#q", name, redactLogin(env[name]), redactLogin(value))
 				env[name] = value
 			}
 		}
@@ -116,7 +137,7 @@ func setupEnv(instConfigEnv map[string]string, propagateProxyEnv, hostLoopback b
 		if _, ok := env[lowerName]; ok {
 			if _, ok := env[upperName]; ok && env[lowerName] != env[upperName] {
 				logrus.Warnf("Changing %#q value from %#q to %#q to match %#q",
-					upperName, env[upperName], env[lowerName], lowerName)
+					upperName, redactLogin(env[upperName]), redactLogin(env[lowerName]), lowerName)
 			}
 			env[upperName] = env[lowerName]
 		} else if _, ok := env[upperName]; ok {

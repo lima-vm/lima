@@ -11,7 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sirupsen/logrus"
+	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"gotest.tools/v3/assert"
+	"gotest.tools/v3/assert/cmp"
 
 	"github.com/lima-vm/lima/v2/pkg/iso9660util"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
@@ -63,6 +66,52 @@ func TestSetupInvalidEnv(t *testing.T) {
 	envs, err := setupEnv(map[string]string{envKey: envValue}, false, true, networks.SlirpGateway)
 	assert.NilError(t, err)
 	assert.Equal(t, envs[envKey], envValue)
+}
+
+func TestSetupEnvRedactsProxyLogin(t *testing.T) {
+	origLookupIP := netLookupIP
+	netLookupIP = fakeLookupIP
+	t.Cleanup(func() { netLookupIP = origLookupIP })
+	for _, name := range []string{"ftp_proxy", "http_proxy", "https_proxy", "no_proxy"} {
+		t.Setenv(name, "")
+		t.Setenv(strings.ToUpper(name), "")
+	}
+
+	tests := []struct {
+		name         string
+		configEnv    map[string]string
+		processProxy string
+		hostLoopback bool
+		message      string
+	}{
+		{"replaced loopback address", map[string]string{"http_proxy": "http://alice:hunter2@localhost:3128"}, "", true, "Replacing"},
+		{"unreachable loopback address", map[string]string{"http_proxy": "http://alice:hunter2@localhost:3128"}, "", false, "points at the host's loopback"},
+		{"overridden by the environment", map[string]string{"http_proxy": "http://alice:hunter2@a.test:3128"}, "http://bob:hunter2@b.test:3128", true, "Overriding"},
+		{"different uppercase value", map[string]string{"http_proxy": "http://alice:hunter2@a.test:3128", "HTTP_PROXY": "http://bob:hunter2@b.test:3128"}, "", true, "Changing"},
+		{"invalid port", map[string]string{"http_proxy": "http://alice:hunter2@localhost:port"}, "", true, "Ignoring invalid proxy"},
+		{"slash in the password", map[string]string{"http_proxy": "http://alice:hunter2/@localhost:3128"}, "", true, "Ignoring invalid proxy"},
+		{"no host after the login", map[string]string{"http_proxy": "http://alice:hunter2", "HTTP_PROXY": "http://bob:hunter2"}, "", true, "Changing"},
+		{"scheme separator in the password", map[string]string{"http_proxy": "alice:hunter2://@a.test:3128", "HTTP_PROXY": "bob:hunter2://@b.test:3128"}, "", true, "Changing"},
+		{"no scheme", map[string]string{"http_proxy": "alice:hunter2@a.test:3128", "HTTP_PROXY": "bob:hunter2@b.test:3128"}, "", true, "Changing"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.processProxy != "" {
+				t.Setenv("http_proxy", tt.processProxy)
+			}
+			hook := logrustest.NewGlobal()
+			t.Cleanup(func() { logrus.StandardLogger().ReplaceHooks(make(logrus.LevelHooks)) })
+			_, err := setupEnv(tt.configEnv, tt.processProxy != "", tt.hostLoopback, networks.SlirpGateway)
+			assert.NilError(t, err)
+			var messages []string
+			for _, entry := range hook.AllEntries() {
+				messages = append(messages, entry.Message)
+			}
+			log := strings.Join(messages, "\n")
+			assert.Assert(t, cmp.Contains(log, tt.message))
+			assert.Assert(t, !strings.Contains(log, "hunter2"), "the log has the password:\n%s", log)
+		})
+	}
 }
 
 func TestAppendProvisionEntries(t *testing.T) {
