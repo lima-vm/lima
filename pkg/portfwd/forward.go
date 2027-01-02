@@ -5,8 +5,8 @@ package portfwd
 
 import (
 	"context"
+	"errors"
 	"net"
-	"strings"
 
 	"github.com/sirupsen/logrus"
 
@@ -23,7 +23,10 @@ type Forwarder struct {
 	ignoreTCP         bool
 	ignoreUDP         bool
 	closableListeners *ClosableListeners
-	onEvent           func(*events.PortForwardEvent)
+	// staticListeners serve the forwards set up by ForwardStatic, which come from the
+	// instance config instead of the guest agent. The forwarder doesn't report them as events.
+	staticListeners *ClosableListeners
+	onEvent         func(*events.PortForwardEvent)
 }
 
 func NewPortForwarder(rules []limatype.PortForward, ignoreTCP, ignoreUDP bool, onEvent func(*events.PortForwardEvent)) *Forwarder {
@@ -31,7 +34,8 @@ func NewPortForwarder(rules []limatype.PortForward, ignoreTCP, ignoreUDP bool, o
 		rules:             rules,
 		ignoreTCP:         ignoreTCP,
 		ignoreUDP:         ignoreUDP,
-		closableListeners: NewClosableListener(),
+		closableListeners: NewClosableListener(onEvent),
+		staticListeners:   NewClosableListener(nil),
 		onEvent:           onEvent,
 	}
 }
@@ -43,11 +47,11 @@ func (fw *Forwarder) emitEvent(ev *events.PortForwardEvent) {
 }
 
 func (fw *Forwarder) Close() error {
-	return fw.closableListeners.Close()
+	return errors.Join(fw.closableListeners.Close(), fw.staticListeners.Close())
 }
 
 func (fw *Forwarder) ForwardStatic(ctx context.Context, dialContext func(ctx context.Context, network string, addr string) (net.Conn, error), protocol, hostAddr, guestAddr string) {
-	fw.closableListeners.Forward(ctx, dialContext, protocol, hostAddr, guestAddr)
+	fw.staticListeners.Forward(ctx, dialContext, protocol, hostAddr, guestAddr)
 }
 
 func (fw *Forwarder) OnEvent(ctx context.Context, dialContext func(ctx context.Context, network string, addr string) (net.Conn, error), ev *api.Event) {
@@ -76,13 +80,6 @@ func (fw *Forwarder) OnEvent(ctx context.Context, dialContext func(ctx context.C
 			}
 			continue
 		}
-		logrus.Infof("Forwarding %s from %s to %s", strings.ToUpper(f.Protocol), remote, local)
-		fw.emitEvent(&events.PortForwardEvent{
-			Type:      events.PortForwardEventForwarding,
-			Protocol:  f.Protocol,
-			GuestAddr: remote,
-			HostAddr:  local,
-		})
 		fw.closableListeners.Forward(ctx, dialContext, f.Protocol, local, remote)
 	}
 	for _, f := range ev.RemovedLocalPorts {
@@ -90,12 +87,6 @@ func (fw *Forwarder) OnEvent(ctx context.Context, dialContext func(ctx context.C
 		if local == "" {
 			continue
 		}
-		fw.emitEvent(&events.PortForwardEvent{
-			Type:      events.PortForwardEventStopping,
-			Protocol:  f.Protocol,
-			GuestAddr: remote,
-			HostAddr:  local,
-		})
 		fw.closableListeners.Remove(ctx, f.Protocol, local, remote)
 		logrus.Debugf("Port forwarding closed proto:%s host:%s guest:%s", f.Protocol, local, remote)
 	}
