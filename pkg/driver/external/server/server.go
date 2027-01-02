@@ -136,8 +136,7 @@ func handleInspectStatus(ctx context.Context, driver driver.Driver) {
 		fmt.Fprintf(os.Stderr, "Failed to unmarshal instance: %v", err)
 	}
 
-	status := driver.InspectStatus(ctx, &inst)
-	inst.Status = limatype.Status(status)
+	inst.Status = driver.InspectStatus(ctx, &inst)
 
 	resp, err := inst.MarshalJSON()
 	if err != nil {

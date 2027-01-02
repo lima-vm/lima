@@ -198,12 +198,12 @@ func inspectStatus(ctx context.Context, instDir string, inst *limatype.Instance,
 		return
 	}
 
-	if status == "" {
+	if status == limatype.StatusUnknown {
 		inspectStatusWithPIDFiles(instDir, inst, y)
 		return
 	}
 
-	inst.Status = limatype.Status(status)
+	inst.Status = status
 }
 
 func inspectStatusWithPIDFiles(instDir string, inst *limatype.Instance, y *limatype.LimaYAML) {
