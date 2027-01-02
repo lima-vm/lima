@@ -24,15 +24,19 @@ type portForwarder struct {
 	onEvent        func(*events.PortForwardEvent)
 }
 
-const sshGuestPort = 22
+const (
+	sshGuestPort   = 22
+	dhcpClientPort = 68
+)
 
 var IPv4loopback1 = limayaml.IPv4loopback1
 
-// portForwardRules returns the rules used by both forwarders: the SSH ports are
-// blocked on every guest IP, then the instance rules, then the default forward
-// for the remaining ports.
+// portForwardRules returns the rules used by both forwarders, in matching order:
+// the SSH ports are blocked on every guest IP, then the instance rules apply, then
+// the DHCP client port (UDP) is blocked on wildcard addresses, then the remaining
+// ports are forwarded.
 func portForwardRules(instDir string, user limatype.User, param map[string]string, sshLocalPort int, instRules []limatype.PortForward) []limatype.PortForward {
-	rules := make([]limatype.PortForward, 0, 3+len(instRules))
+	rules := make([]limatype.PortForward, 0, 4+len(instRules))
 	for _, port := range []int{sshGuestPort, sshLocalPort} {
 		// GuestIPMustBeZero must be set explicitly. FillPortForwardDefaults would otherwise
 		// derive it from GuestIP and turn the rule into an exact 0.0.0.0 match, which leaves
@@ -42,10 +46,19 @@ func portForwardRules(instDir string, user limatype.User, param map[string]strin
 		rules = append(rules, rule)
 	}
 	rules = append(rules, instRules...)
-	// Default forwards for all non-privileged ports from "127.0.0.1" and "::1"
-	rule := limatype.PortForward{}
-	limayaml.FillPortForwardDefaults(&rule, instDir, user, param)
-	return append(rules, rule)
+	for _, rule := range []limatype.PortForward{
+		// Some DHCP clients listen on 0.0.0.0. If Lima forwarded their port on a macOS host,
+		// the host agent would listen on all interfaces, so it could receive the DHCP replies
+		// meant for the host, and drop them.
+		{Proto: limatype.ProtoUDP, GuestIP: net.IPv4zero, GuestPort: dhcpClientPort, Ignore: true},
+		// Forward the remaining guest ports on 127.0.0.1, ::1, or a wildcard address to
+		// 127.0.0.1 on the host.
+		{},
+	} {
+		limayaml.FillPortForwardDefaults(&rule, instDir, user, param)
+		rules = append(rules, rule)
+	}
+	return rules
 }
 
 func newPortForwarder(sshConfig *ssh.SSHConfig, sshAddressPort func() (string, int), rules []limatype.PortForward, ignore bool, onEvent func(*events.PortForwardEvent)) *portForwarder {
