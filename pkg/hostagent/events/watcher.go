@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"time"
 
 	"github.com/nxadm/tail"
@@ -16,14 +17,15 @@ import (
 )
 
 func Watch(ctx context.Context, haStdoutPath, haStderrPath string, begin time.Time, propagateStderr bool, onEvent func(Event) bool) error {
-	haStdoutTail, err := tail.TailFile(haStdoutPath,
-		tail.Config{
-			Follow:        true,
-			CompleteLines: true,
-			ReOpen:        true,
-			MustExist:     false,
-			Logger:        logrus.StandardLogger(),
-		})
+	// On Windows, fsnotify can block removing a watch while delivering another event.
+	config := tail.Config{
+		Poll:          runtime.GOOS == "windows",
+		Follow:        true,
+		CompleteLines: true,
+		ReOpen:        true,
+		Logger:        logrus.StandardLogger(),
+	}
+	haStdoutTail, err := tail.TailFile(haStdoutPath, config)
 	if err != nil {
 		return err
 	}
@@ -32,14 +34,7 @@ func Watch(ctx context.Context, haStdoutPath, haStderrPath string, begin time.Ti
 		// Do NOT call haStdoutTail.Cleanup(), it prevents the process from ever tailing the file again
 	}()
 
-	haStderrTail, err := tail.TailFile(haStderrPath,
-		tail.Config{
-			Follow:        true,
-			CompleteLines: true,
-			ReOpen:        true,
-			MustExist:     false,
-			Logger:        logrus.StandardLogger(),
-		})
+	haStderrTail, err := tail.TailFile(haStderrPath, config)
 	if err != nil {
 		return err
 	}
