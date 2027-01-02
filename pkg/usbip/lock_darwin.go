@@ -17,7 +17,10 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/lockutil"
 )
 
-var revokeWait = 10 * time.Second
+// A revoked session ends within 1 s for the Gone poll and 5 s for a control request that cannot be aborted, which
+// outlasts the drain of 2 * drainMax. Its hand-back then waits up to reenumerateWait for another one, and takes up
+// to handBackRemountWait: 12 s in all.
+var revokeWait = 15 * time.Second
 
 func lockPath(busid string) (string, error) {
 	dir, err := dirnames.LimaUSBIPDir()
@@ -50,19 +53,24 @@ func lockBusid(busid, holder string) (*os.File, error) {
 	}
 	// A Holder probe takes the lock for an instant, so one miss proves nothing.
 	for range 5 {
-		if err = lockutil.Flock(f, unix.LOCK_EX|unix.LOCK_NB); !errors.Is(err, unix.EWOULDBLOCK) {
+		// With the directory locked, Revoke cannot empty the file of a holder that it did not check.
+		err = lockutil.WithDirLock(filepath.Dir(path), func() error {
+			if err := lockutil.Flock(f, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+				return err
+			}
+			if err := f.Truncate(0); err != nil {
+				return err
+			}
+			_, err := f.WriteAt([]byte(holder), 0)
+			return err
+		})
+		if !errors.Is(err, unix.EWOULDBLOCK) {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	if errors.Is(err, unix.EWOULDBLOCK) {
 		err = fmt.Errorf("usb device %s is held by instance %q", busid, readHolder(f))
-	}
-	if err == nil {
-		err = f.Truncate(0)
-	}
-	if err == nil {
-		_, err = f.WriteAt([]byte(holder), 0)
 	}
 	if err != nil {
 		_ = f.Close()
@@ -134,18 +142,28 @@ func Holder(busid string) (name string, held bool) {
 
 // Revoke ends the session through its Gone poll and waits for the release.
 func Revoke(busid, holder string) error {
-	if name, held := Holder(busid); !held || name != holder {
-		return nil
-	}
 	path, err := lockPath(busid)
 	if err != nil {
 		return err
 	}
-	if err := os.Truncate(path, 0); err != nil {
+	revoked := false
+	err = lockutil.WithDirLock(filepath.Dir(path), func() error {
+		if name, held := Holder(busid); !held || name != holder {
+			return nil
+		}
+		revoked = true
+		return os.Truncate(path, 0)
+	})
+	// No directory, so nothing was ever locked.
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || !revoked {
 		return err
 	}
 	for deadline := time.Now().Add(revokeWait); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
-		if _, held := Holder(busid); !held {
+		// The file stays empty until the revoked session ends, so a name is the next holder.
+		if name, held := Holder(busid); !held || name != "" {
 			return nil
 		}
 	}
@@ -164,10 +182,10 @@ func (d *lockedDevice) Gone() bool {
 	return readHolder(d.lock) != d.holder || d.Device.Gone()
 }
 
+// Close gives the device back to the macOS drivers, which match it only after a re-enumeration.
 func (d *lockedDevice) Close() error {
 	defer d.lock.Close()
-	// Only after Revoke: a reboot takeover needs this registry entry, because the grant names it.
-	if readHolder(d.lock) != d.holder {
+	if !d.Device.Gone() {
 		d.reenumerate()
 	}
 	return d.Device.Close()

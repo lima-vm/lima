@@ -31,6 +31,12 @@ func dialHost() (*os.File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("creating vsock socket: %w", err)
 	}
+	if err := bindReserved(func(port uint32) error {
+		return unix.Bind(fd, &unix.SockaddrVM{CID: unix.VMADDR_CID_ANY, Port: port})
+	}); err != nil {
+		_ = unix.Close(fd)
+		return nil, fmt.Errorf("binding a reserved vsock port, which needs root: %w", err)
+	}
 	if err := unix.Connect(fd, &unix.SockaddrVM{CID: unix.VMADDR_CID_HOST, Port: VsockPort}); err != nil {
 		_ = unix.Close(fd)
 		return nil, fmt.Errorf("host serves no USB/IP on vsock port %d: %w", VsockPort, err)
