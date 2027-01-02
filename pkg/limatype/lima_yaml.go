@@ -130,6 +130,8 @@ type QEMUOpts struct {
 type VZOpts struct {
 	Rosetta         Rosetta     `yaml:"rosetta,omitempty" json:"rosetta,omitempty"`
 	DiskImageFormat *image.Type `yaml:"diskImageFormat,omitempty" json:"diskImageFormat,omitempty" jsonschema:"nullable"`
+	// MemoryReclaim is ignored when it is not supported by the host or the guest.
+	MemoryReclaim *bool `yaml:"memoryReclaim,omitempty" json:"memoryReclaim,omitempty" jsonschema:"nullable"`
 }
 
 type Rosetta struct {
