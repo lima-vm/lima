@@ -16,11 +16,12 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-func NewEbpfTicker(tracepoints []string) (Ticker, error) {
-	var (
-		ticker ebpfTicker
-		err    error
-	)
+// bindScanInterval is the minimum time between two ticks from bind events. The
+// first bind after a quiet period still gets a tick at once.
+const bindScanInterval = 100 * time.Millisecond
+
+func NewEbpfTicker(tracepoints []string) (_ Ticker, err error) {
+	var ticker ebpfTicker
 	defer func() {
 		if err != nil {
 			ticker.Stop()
@@ -54,9 +55,10 @@ func NewEbpfTicker(tracepoints []string) (Ticker, error) {
 		return nil, err
 	}
 
-	ticker.ch = make(chan time.Time)
+	th := newThrottle(bindScanInterval)
+	ticker.ch = th.Chan()
 	go func() {
-		defer close(ticker.ch)
+		defer th.close()
 		for {
 			_, rdErr := ticker.reader.Read()
 			if rdErr != nil {
@@ -66,7 +68,7 @@ func NewEbpfTicker(tracepoints []string) (Ticker, error) {
 				logrus.Debug("ebpfTicker: exiting")
 				return
 			}
-			ticker.ch <- time.Now()
+			th.notify()
 		}
 	}()
 
@@ -80,7 +82,7 @@ type ebpfTicker struct {
 	prog   *ebpf.Program
 	links  []link.Link
 	reader *ringbuf.Reader
-	ch     chan time.Time
+	ch     <-chan time.Time
 }
 
 func (ticker *ebpfTicker) Chan() <-chan time.Time {
@@ -100,7 +102,8 @@ func (ticker *ebpfTicker) Stop() {
 	if ticker.reader != nil {
 		_ = ticker.reader.Close()
 	}
-	// ticker.ch will be closed in go routine in NewEbpfTicker() to avoid sending on closed channel
+	// Closing the reader makes the goroutine in NewEbpfTicker() exit, and the
+	// throttle then closes ticker.ch.
 }
 
 func buildEbpfProg(events *ebpf.Map) (*ebpf.Program, error) {
