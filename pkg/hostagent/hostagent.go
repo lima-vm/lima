@@ -738,7 +738,7 @@ ln -sf "${SSH_AUTH_SOCK}" /run/host-services/ssh-auth.sock`
 					continue
 				}
 				logrus.Infof("Unmounting disk %#q", disk.Name)
-				if unlockErr := disk.Unlock(); unlockErr != nil {
+				if unlockErr := disk.UnlockForInstance(a.instDir); unlockErr != nil {
 					unlockErrs = append(unlockErrs, unlockErr)
 				}
 			}

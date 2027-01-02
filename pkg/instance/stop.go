@@ -127,7 +127,7 @@ func StopForcibly(inst *limatype.Instance) {
 			logrus.Warnf("Disk %#q does not exist", diskName)
 			continue
 		}
-		if err := disk.Unlock(); err != nil {
+		if err := disk.UnlockForInstance(inst.Dir); err != nil {
 			logrus.Warnf("Failed to unlock disk %#q. To use, run `limactl disk unlock %v`", diskName, diskName)
 		}
 	}
