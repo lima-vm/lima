@@ -24,6 +24,7 @@ const (
 	errnoEPIPE      = 32
 	errnoETIME      = 62
 	errnoEPROTO     = 71
+	errnoEOVERFLOW  = 75
 	errnoECONNRESET = 104
 	errnoESHUTDOWN  = 108
 )
@@ -53,15 +54,17 @@ type Server struct {
 	p        Provider
 	mu       sync.Mutex
 	sessions map[string]*session
+	left     map[string]Device // by busid; still open, for the import that waits for it
 }
 
 type session struct {
-	end  context.CancelFunc
-	done chan struct{}
+	end     context.CancelFunc
+	done    chan struct{}
+	waiters int // imports that replace this session
 }
 
 func NewServer(p Provider) *Server {
-	return &Server{p: p, sessions: map[string]*session{}}
+	return &Server{p: p, sessions: map[string]*session{}, left: map[string]Device{}}
 }
 
 func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
@@ -114,31 +117,53 @@ func writeDevlist(conn io.Writer, infos []DeviceInfo) error {
 	return nil
 }
 
-// claim ends the session it replaces: a rebooted guest's old conn never gets EOF, and vsock is per VM.
-func (s *Server) claim(busid string, end context.CancelFunc) (release func(), err error) {
-	me := &session{end: end, done: make(chan struct{})}
+// claim ends the session it replaces: a rebooted guest's old conn may never get EOF, and vsock is per VM.
+// It returns the device of that session, still open, if there was one.
+func (s *Server) claim(busid string, end context.CancelFunc) (me *session, dev Device, err error) {
+	me = &session{end: end, done: make(chan struct{})}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for {
-		s.mu.Lock()
 		old, busy := s.sessions[busid]
 		if !busy {
 			s.sessions[busid] = me
+			dev = s.left[busid]
+			delete(s.left, busid)
+			return me, dev, nil
 		}
+		old.waiters++
 		s.mu.Unlock()
-		if !busy {
-			return func() {
-				s.mu.Lock()
-				delete(s.sessions, busid)
-				s.mu.Unlock()
-				close(me.done)
-			}, nil
-		}
 		old.end()
 		select {
 		case <-old.done:
 		case <-time.After(supersedeWait):
-			return nil, fmt.Errorf("old session did not end within %s", supersedeWait)
+		}
+		s.mu.Lock()
+		old.waiters--
+		// If it ended just now, it may have left its device for a waiter, so this one must not give up.
+		if s.sessions[busid] == old {
+			return nil, nil, fmt.Errorf("old session did not end within %s", supersedeWait)
 		}
 	}
+}
+
+// release ends the session me. Its device stays open for an import that waits for it, as a device that
+// goes back to macOS in between may not open again.
+func (s *Server) release(busid string, me *session, dev Device) {
+	defer close(me.done)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if dev != nil {
+		if me.waiters > 0 {
+			s.left[busid] = dev
+		} else {
+			// Unlocked, as it may take seconds. An import that comes now opens the device again.
+			s.mu.Unlock()
+			_ = dev.Close()
+			s.mu.Lock()
+		}
+	}
+	delete(s.sessions, busid)
 }
 
 func refuseImport(conn io.Writer, busid string, err error) error {
@@ -155,22 +180,30 @@ func (s *Server) handleImport(ctx context.Context, conn net.Conn) error {
 
 	ctx, end := context.WithCancel(ctx)
 	defer end()
-	release, err := s.claim(requested, end)
+	me, dev, err := s.claim(requested, end)
 	if err != nil {
 		return refuseImport(conn, requested, err)
 	}
-	defer release()
+	defer func() { s.release(requested, me, dev) }()
 
-	dev, err := s.p.Open(requested)
+	if dev != nil && !s.p.Reuse(dev) {
+		_ = dev.Close()
+		dev = nil
+	}
+	if dev == nil {
+		dev, err = s.p.Open(requested)
+	}
+	// Open may unmount disks for longer than what is left, and the guest needs the reply either way.
+	_ = conn.SetDeadline(time.Now().Add(handshakeWait))
 	if err != nil {
+		dev = nil
 		return refuseImport(conn, requested, err)
 	}
 	defer func() {
-		// Before dev.Close, which frees the device for a new import whose state Unplugged must not touch.
+		// Before release, which frees the device for a new import whose state Unplugged must not touch.
 		if errors.Is(err, ErrDeviceGone) || dev.Gone() {
-			s.p.Unplugged(requested)
+			s.p.Unplugged(dev.Info())
 		}
-		_ = dev.Close()
 	}()
 	if err := writeOpHeader(conn, opRepImport, 0); err != nil {
 		return err
