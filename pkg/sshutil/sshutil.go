@@ -311,8 +311,8 @@ func DefaultPubKeys(ctx context.Context, loadDotSSH bool) ([]PubKey, error) {
 	}
 	_, err = os.Stat(filepath.Join(configDir, filenames.UserPrivateKey))
 	if err == nil {
-		// ssh-keygen writes the public key after the private key. When only the
-		// private key exists, another caller may still be running ssh-keygen, so
+		// The key files are renamed into place, the public key last. When only the
+		// private key exists, another caller may still be creating the keys, so
 		// take the lock and wait for that caller to finish.
 		_, err = os.Stat(filepath.Join(configDir, filenames.UserPublicKey))
 	}
@@ -324,13 +324,19 @@ func DefaultPubKeys(ctx context.Context, loadDotSSH bool) ([]PubKey, error) {
 			return nil, fmt.Errorf("could not create %#q directory: %w", configDir, err)
 		}
 		if err := lockutil.WithDirLock(configDir, func() error {
-			// no passphrase, no user@host comment
-			privPath := filepath.Join(configDir, filenames.UserPrivateKey)
 			// Another caller may have created the key while this one waited for the lock.
-			if _, err := os.Stat(privPath); err == nil {
+			if _, err := os.Stat(filepath.Join(configDir, filenames.UserPrivateKey)); err == nil {
 				return nil
 			}
-			keygenExe := "ssh-keygen"
+			// Callers that see both key files read user.pub without the lock, so generate
+			// the keys elsewhere and rename them into place, private key first.
+			tmpDir, err := os.MkdirTemp(configDir, "keygen-")
+			if err != nil {
+				return err
+			}
+			defer os.RemoveAll(tmpDir)
+			privPath := filepath.Join(tmpDir, filenames.UserPrivateKey)
+			keygenExe, keygenPath := "ssh-keygen", privPath
 			if runtime.GOOS == "windows" {
 				sshExe, sshErr := NewSSHExe()
 				if sshErr != nil {
@@ -339,16 +345,22 @@ func DefaultPubKeys(ctx context.Context, loadDotSSH bool) ([]PubKey, error) {
 				keygenExe = CompanionForSSH(sshExe, "ssh-keygen")
 				// ssh-keygen parses this path, and it falls back to PATH when
 				// the selected ssh ships none, so key the form to keygenExe.
-				privPath, err = PathForTool(ctx, keygenExe, privPath)
+				keygenPath, err = PathForTool(ctx, keygenExe, privPath)
 				if err != nil {
 					return err
 				}
 			}
+			// no passphrase, no user@host comment
 			keygenCmd := exec.CommandContext(ctx, keygenExe, "-t", "ed25519", "-q", "-N", "",
-				"-C", "lima", "-f", privPath)
+				"-C", "lima", "-f", keygenPath)
 			logrus.Debugf("executing %v", keygenCmd.Args)
 			if out, err := keygenCmd.CombinedOutput(); err != nil {
 				return fmt.Errorf("failed to run %v: %#q: %w", keygenCmd.Args, string(out), err)
+			}
+			for _, name := range []string{filenames.UserPrivateKey, filenames.UserPublicKey} {
+				if err := os.Rename(filepath.Join(tmpDir, name), filepath.Join(configDir, name)); err != nil {
+					return err
+				}
 			}
 			return nil
 		}); err != nil {
