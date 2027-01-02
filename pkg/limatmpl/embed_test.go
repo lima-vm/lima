@@ -113,6 +113,18 @@ minimumLimaVersion: 1.0.2  # or later
 		"dns: [1.1.1.1, 8.8.8.8]",
 	},
 	{
+		"sysctls replace the ones from base, with or without the - prefix",
+		"sysctls: {-vm.swappiness: 2, vm.max_map_count: null}",
+		"sysctls: {vm.swappiness: 1, -vm.max_map_count: 3, vm.overcommit_memory: 1}",
+		"sysctls: {-vm.swappiness: 2, vm.max_map_count: null, vm.overcommit_memory: 1}",
+	},
+	{
+		"sysctls are copied from base when template has no sysctls",
+		"",
+		"sysctls: {-vm.swappiness: 1}",
+		"sysctls: {-vm.swappiness: 1}",
+	},
+	{
 		"Update comments on existing maps and lists that don't have comments yet",
 		`#
 additionalDisks:

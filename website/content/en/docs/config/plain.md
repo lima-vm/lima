@@ -45,6 +45,7 @@ corresponding YAML properties are ignored:
 - **Rosetta** (`rosetta`)
 - **SSH agent forwarding** (`ssh.forwardAgent`)
 - **Host clock synchronization**
+- **Kernel parameters** (`sysctls`)
 
 Dependency packages such as `sshfs` are not installed into the VM either.
 

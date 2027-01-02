@@ -236,6 +236,10 @@ const mergeDocuments = `
 # the yq "*n" operator (merge only new fields) does not copy all comments across.
 | $c | delpaths([$a | .. | select(tag != "!!map") | path])
 
+# "-key" and "key" in sysctls are the same kernel parameter, so delete both spellings from $c.
+| $c | delpaths([$a.sysctls | select(tag == "!!map") | keys | .[] | ["sysctls", sub("^-"; "")]])
+| $c | delpaths([$a.sysctls | select(tag == "!!map") | keys | .[] | ["sysctls", "-" + sub("^-"; "")]])
+
 # Merging with null returns null; use an empty map if $c has only comments
 | $a * ($c // {}) as $a
 

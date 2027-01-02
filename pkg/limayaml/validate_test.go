@@ -451,6 +451,45 @@ additionalDisks:
 	assert.Error(t, Validate(y, false), "field `additionalDisks[0].mountPoint` is the reserved internal home directory `/home/foo.guest`")
 }
 
+func TestValidateSysctls(t *testing.T) {
+	images := `images: [{"location": "/"}]`
+	validSysctls := []string{
+		`sysctls: {fs.inotify.max_user_watches: 1048576}`,
+		`sysctls: {net.ipv4.ip_local_port_range: "1024 65535"}`,
+		`sysctls: {-kernel.unprivileged_userns_clone: 1}`,
+		`sysctls: {fs.inotify.max_user_watches: null}`,
+		`sysctls: {kernel.core_pattern: ""}`,
+	}
+	for _, sysctls := range validSysctls {
+		y, err := Load(t.Context(), []byte(sysctls+"\n"+images), "lima.yaml")
+		assert.NilError(t, err)
+		assert.NilError(t, Validate(y, false))
+	}
+
+	invalidSysctls := map[string]string{
+		`sysctls: {vm/max_map_count: "1"}`:                    "name does not match regex",
+		`sysctls: {"vm max_map_count": "1"}`:                  "name does not match regex",
+		`sysctls: {"a = 1\nvm.max_map_count": "1"}`:           "name does not match regex",
+		`sysctls: {vm.max_map_count: "1\nvm.swappiness = 0"}`: "value contains unprintable character",
+	}
+	for sysctls, expected := range invalidSysctls {
+		y, err := Load(t.Context(), []byte(sysctls+"\n"+images), "lima.yaml")
+		assert.NilError(t, err)
+		assert.ErrorContains(t, Validate(y, false), expected)
+	}
+
+	y, err := Load(t.Context(), []byte("os: FreeBSD\nmountType: reverse-sshfs\nsysctls: {vm.max_map_count: 1}\n"+images), "lima.yaml")
+	assert.NilError(t, err)
+	hook := logrustest.NewGlobal()
+	defer hook.Reset()
+	_ = Validate(y, true)
+	var warned bool
+	for _, e := range hook.AllEntries() {
+		warned = warned || strings.Contains(e.Message, "field `sysctls` is ignored for FreeBSD guests")
+	}
+	assert.Assert(t, warned)
+}
+
 func TestValidateParamName(t *testing.T) {
 	images := `images: [{"location": "/"}]`
 	validProvision := `provision: [{"script": "echo $PARAM_name $PARAM_NAME $PARAM_Name_123"}]`

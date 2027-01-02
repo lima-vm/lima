@@ -5,9 +5,14 @@ weight: 20
 
 ## v2.4.0
 - `net.ipv4.ip_unprivileged_port_start` in the guest was changed from `0` to `23`, so only root can bind ports 1-22,
-  including the SSH port. Rootless containers can no longer publish these ports; to get the old behavior back, run
-  `sysctl -w net.ipv4.ip_unprivileged_port_start=0` in a `system` provisioning script.
-  Instances created with an older version of Lima keep `0`.
+  including the SSH port. Rootless containers can no longer publish these ports; to get the old behavior back, set
+  `net.ipv4.ip_unprivileged_port_start: 0` under `sysctls` in `lima.yaml`.
+  Guests without systemd, such as Alpine, had the value of the distro (`1024`); to keep it, set the key to `null`.
+  This also applies to existing instances, from their next start.
+- Lima now sets `fs.inotify.max_user_instances` to `512` and `fs.inotify.max_user_watches` to `524288` in the guest, and
+  replaces local changes to `/etc/sysctl.d/99-lima.conf` on every start, except in plain mode. This also applies to
+  existing instances. The file takes precedence over files that sort before it, such as `99-inotify.conf`, even when
+  they set higher limits. Move such settings to `sysctls` in `lima.yaml`.
 - The `param` values in `$LIMA_HOME/_config/default.yaml` and `$LIMA_HOME/_config/override.yaml` are now
   visible to `{{.Param.Key}}` in all templated settings, consistently with `$PARAM_Key` in provisioning scripts.
   A value in `override.yaml` replaces the one in the instance's `lima.yaml`. This also affects existing instances
