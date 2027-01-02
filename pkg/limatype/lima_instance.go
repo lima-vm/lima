@@ -20,6 +20,7 @@ const (
 	StatusInstalling    Status = "Installing"
 	StatusBroken        Status = "Broken"
 	StatusStopped       Status = "Stopped"
+	StatusSuspended     Status = "Suspended"
 	StatusRunning       Status = "Running"
 )
 
