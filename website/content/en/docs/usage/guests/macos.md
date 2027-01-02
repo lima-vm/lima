@@ -149,12 +149,12 @@ on a Retina display, a 1280x800 window gives the guest 2560x1600 pixels.
 Choose a size that fits the screen, because the window is not shrunk to fit.
 
 ## Caveats
-- No support for automatic port forwarding.
+- No support for automatic port forwarding in Lima < 2.4.
   Use `ssh -L` to manually set up port forwarding, or,
   use the [`vzNAT`]({{< ref "/docs/config/network/vznat" >}}) network to access the guest by its IP.
 - No support for installing custom `caCerts`
 
 ## Plain mode
-containerd and automatic port forwarding are not available on macOS guests regardless
-of the mode, so [plain mode]({{< ref "/docs/config/plain" >}}) additionally disables only the
-host directory mounts.
+containerd is not available on macOS guests regardless of the mode, so
+[plain mode]({{< ref "/docs/config/plain" >}}) additionally disables only the host directory mounts
+and automatic port forwarding (Lima >= 2.4).
