@@ -5,8 +5,11 @@ package sockets
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net"
+	"os"
 	"sync"
 
 	"github.com/mdlayher/netlink"
@@ -102,45 +105,84 @@ func socketKind(family, proto int) Kind {
 	return kind
 }
 
+// NewLister returns a Lister. A kernel without CONFIG_SOCK_DIAG has no NETLINK_SOCK_DIAG,
+// so a dial failure is kept and List reads /proc/net instead.
 func NewLister() (*Lister, error) {
 	conn, err := netlink.Dial(unix.NETLINK_SOCK_DIAG, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open netlink connection: %w", err)
+		return &Lister{dialErr: fmt.Errorf("failed to open netlink connection: %w", err)}, nil
 	}
 	return &Lister{conn: conn}, nil
 }
 
 type Lister struct {
-	conn     *netlink.Conn
-	warnOnce sync.Once
+	conn       *netlink.Conn
+	dialErr    error
+	warnProcFS sync.Once
+	warnErr    sync.Once
 }
 
+// List lists the TCP and UDP sockets. When a sock_diag query fails, e.g. on a kernel without
+// CONFIG_INET_DIAG, the sockets of that kind are read from /proc/net instead.
+// /proc/net does not list TCP sockets that are bound but not listening.
 func (lister *Lister) List() ([]Socket, error) {
-	protos := []int{unix.IPPROTO_TCP, unix.IPPROTO_UDP}
-	families := []int{unix.AF_INET, unix.AF_INET6}
+	queries := []struct {
+		proto, family int
+		kind          Kind
+	}{
+		{unix.IPPROTO_TCP, unix.AF_INET, TCP},
+		{unix.IPPROTO_TCP, unix.AF_INET6, TCP6},
+		{unix.IPPROTO_UDP, unix.AF_INET, UDP},
+		{unix.IPPROTO_UDP, unix.AF_INET6, UDP6},
+	}
 
 	var sockets []Socket
-	for _, proto := range protos {
-		for _, fam := range families {
-			msgs, err := query(lister.conn, fam, proto)
-			if err != nil {
-				l := logrus.WithError(err).WithField("kind", socketKind(fam, proto))
-				l.Debug("sock_diag query failed")
-				lister.warnOnce.Do(func() {
-					l.Warn("sock_diag query failed, guest ports may not be forwarded (kernel without CONFIG_INET_DIAG?)")
-				})
+	for _, q := range queries {
+		parsed, err := lister.diag(q.family, q.proto)
+		if err != nil {
+			lister.warnProcFS.Do(func() {
+				logrus.WithError(err).WithField("kind", q.kind).Warn("sock_diag unavailable, reading sockets from /proc/net")
+			})
+			if parsed, err = readProcNet(q.kind); err != nil {
+				// A missing file is expected, e.g. /proc/net/tcp6 without IPv6.
+				if errors.Is(err, fs.ErrNotExist) {
+					logrus.WithError(err).Debugf("failed to read sockets of kind %q from /proc/net", q.kind)
+				} else {
+					lister.warnErr.Do(func() {
+						logrus.WithError(err).Warnf("failed to read sockets of kind %q from /proc/net, guest ports may not be forwarded", q.kind)
+					})
+				}
 				continue
 			}
-			parsedSockets, err := parseMessages(msgs, proto)
-			if err != nil {
-				continue
-			}
-			sockets = append(sockets, parsedSockets...)
 		}
+		sockets = append(sockets, parsed...)
 	}
 	return sockets, nil
 }
 
+func (lister *Lister) diag(family, proto int) ([]Socket, error) {
+	if lister.conn == nil {
+		return nil, lister.dialErr
+	}
+	msgs, err := query(lister.conn, family, proto)
+	if err != nil {
+		return nil, err
+	}
+	return parseMessages(msgs, proto)
+}
+
+func readProcNet(kind Kind) ([]Socket, error) {
+	f, err := os.Open("/proc/net/" + string(kind))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return parseProcNet(f, kind, binary.NativeEndian)
+}
+
 func (lister *Lister) Close() error {
+	if lister.conn == nil {
+		return nil
+	}
 	return lister.conn.Close()
 }
