@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 )
@@ -48,6 +49,8 @@ type Instance struct {
 	LimaVersion           string            `json:"limaVersion"`
 	Param                 map[string]string `json:"param,omitempty"`
 	AutoStartedIdentifier string            `json:"autoStartedIdentifier,omitempty"`
+	Created               *time.Time        `json:"created,omitempty"`
+	Modified              *time.Time        `json:"modified,omitempty"`
 }
 
 // Protect protects the instance to prohibit accidental removal.

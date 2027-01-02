@@ -79,6 +79,8 @@ type State struct {
 	// runAsync runs work in the background, and then done on the UI thread.
 	// It is replaced in the tests to run both at once.
 	runAsync func(work, done func())
+	// listWidth is the available inner width for list columns, or 0 when unbounded.
+	listWidth int
 }
 
 func main() {
@@ -184,7 +186,7 @@ func (s *State) buildUI() {
 		SetSelectedStyle(tcell.StyleDefault.Reverse(true))
 	s.list.SetInputCapture(s.handleListInput)
 
-	s.header = tview.NewTextView().SetTextColor(cDim)
+	s.header = tview.NewTextView().SetWrap(false).SetTextColor(cDim)
 
 	s.panel = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(s.header, 1, 0, false).
@@ -214,6 +216,14 @@ func (s *State) buildUI() {
 		AddItem(s.footer, 1, 1, false)
 
 	s.app.SetInputCapture(s.handleGlobalKey)
+	s.app.SetBeforeDrawFunc(func(screen tcell.Screen) bool {
+		sw, _ := screen.Size()
+		if w := max(1, sw-4); w != s.listWidth {
+			s.listWidth = w
+			s.refreshHeaderAndRows()
+		}
+		return false
+	})
 }
 
 func (s *State) currentView() view {
@@ -255,14 +265,42 @@ func (s *State) loadView(key string) {
 	})
 }
 
+func viewHeader(v view, width int) string {
+	if wv, ok := v.(widthAwareView); ok {
+		return wv.headerForWidth(width)
+	}
+	return v.header()
+}
+
+func viewRows(v view, width int) []string {
+	if wv, ok := v.(widthAwareView); ok {
+		return wv.rowsForWidth(width)
+	}
+	return v.rows()
+}
+
+func (s *State) refreshHeaderAndRows() {
+	v := s.currentView()
+	s.header.SetText(viewHeader(v, s.listWidth))
+	if s.loading || s.loadErr != nil || s.rowCount == 0 {
+		return
+	}
+	rows := viewRows(v, s.listWidth)
+	for i, row := range rows {
+		if i < s.list.GetItemCount() {
+			s.list.SetItemText(i, row, "")
+		}
+	}
+}
+
 func (s *State) populateList() {
 	v := s.currentView()
 	s.panel.SetTitle(" " + v.title() + " ")
-	s.header.SetText(v.header())
+	s.header.SetText(viewHeader(v, s.listWidth))
 	s.footer.SetText(fmtFooter(v))
 	s.list.Clear()
 	s.rowCount = 0
-	switch rows := v.rows(); {
+	switch rows := viewRows(v, s.listWidth); {
 	case s.loading:
 		s.list.AddItem("Loading...", "", 0, nil)
 	case s.loadErr != nil:

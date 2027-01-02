@@ -55,22 +55,53 @@ func (v *disksView) load(ctx context.Context) (func(), error) {
 	}, nil
 }
 
-// diskRowFormat lays out the columns of a disk row: NAME, SIZE, FORMAT and IN-USE-BY.
-const diskRowFormat = "%-16s  %-10s  %-8s  %s"
+const (
+	diskRowFormatCompact = "%-16s  %-10s  %-8s  %s"
+	diskRowFormatCreated = "%-16s  %-10s  %-8s  %-16s  %s"
+	// diskRowFormat lays out the columns of a disk row: NAME, SIZE, FORMAT, IN-USE-BY, CREATED and MODIFIED.
+	diskRowFormat = "%-16s  %-10s  %-8s  %-16s  %-22s  %s"
+)
 
-func (*disksView) header() string {
-	return fmt.Sprintf(diskRowFormat, "NAME", "SIZE", "FORMAT", "IN-USE-BY")
+func (v *disksView) header() string { return v.headerForWidth(0) }
+
+func (v *disksView) headerForWidth(width int) string {
+	showCreated, showModified := v.columnsForWidth(width)
+	return fmtDiskHeaderFor(showCreated, showModified)
 }
 
-func (v *disksView) rows() []string {
+func fmtDiskHeaderFor(showCreated, showModified bool) string {
+	switch {
+	case showCreated && showModified:
+		return fmt.Sprintf(diskRowFormat, "NAME", "SIZE", "FORMAT", "IN-USE-BY", "CREATED", "MODIFIED")
+	case showCreated:
+		return fmt.Sprintf(diskRowFormatCreated, "NAME", "SIZE", "FORMAT", "IN-USE-BY", "CREATED")
+	default:
+		return fmt.Sprintf(diskRowFormatCompact, "NAME", "SIZE", "FORMAT", "IN-USE-BY")
+	}
+}
+
+func (v *disksView) rows() []string { return v.rowsForWidth(0) }
+
+func (v *disksView) rowsForWidth(width int) []string {
+	showCreated, showModified := v.columnsForWidth(width)
 	rows := make([]string, len(v.disks))
 	for i, d := range v.disks {
-		rows[i] = fmtDisk(d)
+		rows[i] = fmtDiskFor(d, showCreated, showModified)
 	}
 	return rows
 }
 
-func fmtDisk(d *store.Disk) string {
+func (v *disksView) columnsForWidth(width int) (showCreated, showModified bool) {
+	return selectDateColumns(width, func(showCreated, showModified bool) int {
+		maxW := len(fmtDiskHeaderFor(showCreated, showModified))
+		for _, d := range v.disks {
+			maxW = max(maxW, len(fmtDiskPlain(d, showCreated, showModified)))
+		}
+		return maxW
+	})
+}
+
+func fmtDiskPlain(d *store.Disk, showCreated, showModified bool) string {
 	name := d.Name
 	if len(name) > 16 {
 		name = name[:13] + "..."
@@ -78,8 +109,25 @@ func fmtDisk(d *store.Disk) string {
 	inUseBy := d.Instance
 	if inUseBy == "" {
 		inUseBy = "-"
+	} else if len(inUseBy) > 16 {
+		inUseBy = inUseBy[:13] + "..."
 	}
-	return tview.Escape(fmt.Sprintf(diskRowFormat, name, units.BytesSize(float64(d.Size)), d.Format, inUseBy))
+	switch {
+	case showCreated && showModified:
+		return fmt.Sprintf(diskRowFormat, name, units.BytesSize(float64(d.Size)), d.Format, inUseBy, store.FormatTimeAgo(d.Created), store.FormatTimeAgo(d.Modified))
+	case showCreated:
+		return fmt.Sprintf(diskRowFormatCreated, name, units.BytesSize(float64(d.Size)), d.Format, inUseBy, store.FormatTimeAgo(d.Created))
+	default:
+		return fmt.Sprintf(diskRowFormatCompact, name, units.BytesSize(float64(d.Size)), d.Format, inUseBy)
+	}
+}
+
+func fmtDisk(d *store.Disk) string {
+	return fmtDiskFor(d, true, true)
+}
+
+func fmtDiskFor(d *store.Disk, showCreated, showModified bool) string {
+	return tview.Escape(fmtDiskPlain(d, showCreated, showModified))
 }
 
 func (v *disksView) rowKey(i int) string { return v.disks[i].Name }

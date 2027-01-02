@@ -33,6 +33,7 @@ require (
 	github.com/cpuguy83/go-md2man/v2 v2.0.7
 	github.com/digitalocean/go-qemu v0.0.0-20221209210016-f035778c97f7 // gomodjail:unconfined
 	github.com/diskfs/go-diskfs v1.9.6 // gomodjail:unconfined
+	github.com/djherbis/times v1.6.0 // gomodjail:unconfined
 	github.com/docker/go-units v0.5.0
 	github.com/foxcpp/go-mockdns v1.3.0
 	github.com/gdamore/tcell/v2 v2.13.10 // gomodjail:unconfined
@@ -95,8 +96,6 @@ require (
 	// gomodjail:unconfined
 	github.com/digitalocean/go-libvirt v0.0.0-20220804181439-8648fbde413e // indirect
 	github.com/dimchansky/utfbom v1.2.0 // indirect
-	// gomodjail:unconfined
-	github.com/djherbis/times v1.6.0 // indirect
 	github.com/elliotchance/orderedmap v1.9.0 // indirect
 	// gomodjail:unconfined
 	github.com/fatih/color v1.19.0 // indirect
